@@ -1,58 +1,118 @@
-<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css">
+<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Print counter</title><link rel="stylesheet" href="style.css">
+<style>.row{display:flex;gap:8px}.card b.big{font-size:1.5rem;letter-spacing:.1em}.view canvas{width:100%;border:1px solid #cbd5e1;margin-top:8px}
+#sheet{display:none}
+@media print{body{border:0;background:#fff}main{display:none}#sheet{display:block}#sheet img{display:block;width:100%;height:98vh;object-fit:contain;break-after:page}#sheet img:last-child{break-after:auto}@page{margin:5mm}}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
-<title>Print counter</title><main><h1>Print counter</h1><p class="err" id="msg" hidden></p>
-<form class="card" id="login" hidden><label>Username<input id="user" autocomplete="username" required></label><label>Password<input type="password" id="pass" required></label><button>Login</button></form>
-<div id="panel" hidden><form class="card" id="find"><label>Customer ka OTP<input id="otp" inputmode="numeric" pattern="\d{6}" maxlength="6" required></label><button>File kholein</button></form>
-<div class="card" id="job" hidden><p id="info" style="white-space:pre-line;font-weight:700;font-size:1.2rem"></p><button id="print">Print karein</button><div id="view"></div><button class="alt" id="done">Print ho gaya</button><button class="alt" id="del">File abhi delete karein</button></div></div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<main><h1>Print counter</h1><p class="err" id="msg" hidden></p>
+<form class="card" id="login" hidden><label>Username<input id="user" required></label><label>Password<input type="password" id="pass" required></label><button>Login</button></form>
+<div id="panel" hidden><input id="search" inputmode="numeric" placeholder="OTP se dhoondhein"><p id="count"></p><div id="list"></div></div></main>
+<div id="sheet"></div>
 <script>
-let cur;
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const cards = new Map(), files = new Map();
 const say = t => { msg.textContent = t; msg.hidden = !t; };
+const el = (tag, text, cls) => { const x = document.createElement(tag); x.textContent = text || ''; if (cls) x.className = cls; return x; };
+
+// file ek hi baar download hoti hai, phir selected pages nikalte hain
+function load(j) {
+  if (!files.has(j.otp)) files.set(j.otp, (async () => {
+    const d = await db.storage.from('pdfs').download(j.path);
+    if (d.error) throw Error('File nahi khuli.');
+    const src = await PDFLib.PDFDocument.load(await d.data.arrayBuffer()), n = src.getPageCount(), pick = [];
+    for (const part of j.pages === 'all' ? ['1-' + n] : j.pages.split(',')) {
+      const [a, b = a] = part.split('-').map(Number);
+      if (a < 1 || b > n || a > b) throw Error(`Pages ${part} galat hai, file mein ${n} pages hain.`);
+      for (let i = a; i <= b; i++) pick.push(i - 1);
+    }
+    const out = await PDFLib.PDFDocument.create();
+    (await out.copyPages(src, pick)).forEach(p => out.addPage(p));
+    return {total: n, selected: pick.length, bytes: await out.save()};
+  })());
+  return files.get(j.otp);
+}
+async function draw(bytes, scale, each) {
+  const doc = await pdfjsLib.getDocument({data: bytes.slice(), isEvalSupported: false}).promise;
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i), v = page.getViewport({scale}), c = document.createElement('canvas');
+    c.width = v.width; c.height = v.height;
+    await page.render({canvasContext: c.getContext('2d'), viewport: v, intent: scale > 2 ? 'print' : 'display'}).promise;
+    each(c);
+  }
+  await doc.destroy();
+}
+async function printJob(j) {
+  const f = await load(j), imgs = [];
+  say('Print taiyaar ho raha hai…');
+  await draw(f.bytes, 2.5, c => imgs.push(c.toDataURL('image/jpeg', .92)));
+  sheet.replaceChildren();
+  for (let k = 0; k < j.copies; k++) for (const s of imgs) { const im = new Image(); im.src = s; sheet.append(im); }
+  await Promise.all([...sheet.children].map(im => im.decode()));
+  say(''); window.print();
+}
+async function download(j) {
+  const out = await PDFLib.PDFDocument.create(), src = await PDFLib.PDFDocument.load((await load(j)).bytes);
+  for (let k = 0; k < j.copies; k++) (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([await out.save()], {type: 'application/pdf'}));
+  a.download = `print-${j.otp}.pdf`; document.body.append(a); a.click(); a.remove();
+}
+function card(j) {
+  const box = el('div', '', 'card'), info = el('p', 'Pages gin rahe hain…'), view = el('div', '', 'view'), row = el('div', '', 'row');
+  const btn = (parent, label, fn, cls) => {
+    const b = el('button', label, cls); parent.append(b);
+    b.onclick = async () => { b.disabled = true; say(''); try { await fn(); } catch (e) { say(e.message); } b.disabled = false; };
+  };
+  box.append(el('b', j.otp, 'big'), el('div', j.name),
+    el('p', `${j.color === 'color' ? '🎨 COLOR' : '⚫ BLACK & WHITE'} | Copies: ${j.copies}`), info);
+  btn(box, 'File dekhein', async () => {
+    if (view.childElementCount) return view.replaceChildren();
+    await draw((await load(j)).bytes, 1, c => view.append(c));
+  }, 'alt');
+  box.append(view, row);
+  btn(row, 'Print', () => printJob(j));
+  btn(row, 'Download', () => download(j));
+  btn(box, j.after_print ? 'Print ho gaya (file delete)' : 'Delete', async () => {
+    if (box.dataset.sure) { await remove([j]); await refresh(); }
+    else { box.dataset.sure = 1; say('Pakka delete karna hai? Wahi button dobara dabayein.'); }
+  }, 'alt');
+  load(j).then(f => info.textContent = `Print: ${j.pages === 'all' ? 'sabhi pages' : 'page ' + j.pages} (${f.selected} of ${f.total}) | Total sheets side: ${f.selected * j.copies}`)
+    .catch(e => info.textContent = e.message);
+  return box;
+}
 async function remove(rows) {
   if (!rows.length) return;
   const s = await db.storage.from('pdfs').remove(rows.map(r => r.path));
-  if (s.error) return say('File delete nahi hui, dobara koshish karein.');
+  if (s.error) throw Error('File delete nahi hui.');
   await db.from('jobs').delete().in('otp', rows.map(r => r.otp));
 }
-async function cleanup() {
-  const all = await db.from('jobs').select('otp,path,expires');
-  if (all.error) return;
-  await remove(all.data.filter(r => new Date(r.expires) < new Date()));
-  // bina OTP wali adhoori uploads
-  const files = await db.storage.from('pdfs').list('', {limit: 1000});
-  const used = new Set(all.data.map(r => r.path));
-  const old = (files.data || []).filter(x => !used.has(x.name) && Date.now() - new Date(x.created_at) > 3600000).map(x => x.name);
+async function orphans() { // bina OTP wali adhoori uploads hatayein
+  const jobs = await db.from('jobs').select('path'), all = await db.storage.from('pdfs').list('', {limit: 1000});
+  if (jobs.error || all.error) return;
+  const used = new Set(jobs.data.map(r => r.path));
+  const old = all.data.filter(x => !used.has(x.name) && Date.now() - new Date(x.created_at) > 3600000).map(x => x.name);
   if (old.length) await db.storage.from('pdfs').remove(old);
 }
-function show(on) { login.hidden = on; panel.hidden = !on; if (on) { cleanup(); setInterval(cleanup, 300000); } }
+function filter() { for (const [code, c] of cards) c.hidden = !code.includes(search.value.trim()); }
+async function refresh() {
+  const r = await db.from('jobs').select().order('expires');
+  if (r.error) return say('List load nahi hui: ' + r.error.message);
+  const live = r.data.filter(j => new Date(j.expires) > new Date());
+  await remove(r.data.filter(j => !live.includes(j))).catch(e => say(e.message));
+  const codes = new Set(live.map(j => j.otp));
+  for (const [code, c] of cards) if (!codes.has(code)) { c.remove(); cards.delete(code); files.delete(code); }
+  for (const j of live) if (!cards.has(j.otp)) { const c = card(j); cards.set(j.otp, c); list.prepend(c); }
+  count.textContent = live.length ? `${live.length} file pending` : 'Abhi koi file nahi hai.';
+  filter();
+}
+function show(on) { login.hidden = on; panel.hidden = !on; if (on) { orphans(); refresh(); setInterval(refresh, 10000); } }
+search.oninput = filter;
 db.auth.getSession().then(r => show(!!r.data.session));
-login.onsubmit = async e => { e.preventDefault(); const r = await db.auth.signInWithPassword({email: user.value.trim().toLowerCase().replace(/[^a-z0-9]/g, '') + '@example.com', password: pass.value}); say(r.error ? 'Login galat hai.' : ''); if (!r.error) show(true); };
-function close_() { job.hidden = true; view.innerHTML = ''; otp.value = ''; cur = null; }
-find.onsubmit = async e => {
-  e.preventDefault(); const code = otp.value; close_(); otp.value = code; say('');
-  const r = await db.from('jobs').select().eq('otp', code).gt('expires', new Date().toISOString()).maybeSingle();
-  if (!r.data) return say('Ye OTP nahi mila, ya file delete ho chuki hai.');
-  cur = r.data; job.hidden = false;
-  info.textContent = `${cur.name}\n${cur.color === 'color' ? 'COLOR' : 'BLACK & WHITE'}\nPages: ${cur.pages}\nCopies: ${cur.copies} (dialog mein 1 rakhein)`;
+login.onsubmit = async e => {
+  e.preventDefault();
+  const r = await db.auth.signInWithPassword({email: user.value.trim().toLowerCase().replace(/[^a-z0-9]/g, '') + '@example.com', password: pass.value});
+  say(r.error ? 'Login galat hai.' : ''); if (!r.error) show(true);
 };
-print.onclick = async () => {
-  try {
-    const d = await db.storage.from('pdfs').download(cur.path);
-    if (d.error) throw Error('File nahi khuli.');
-    const src = await PDFLib.PDFDocument.load(await d.data.arrayBuffer()), n = src.getPageCount(), list = [];
-    for (const part of cur.pages === 'all' ? ['1-' + n] : cur.pages.split(',')) {
-      const [a, b = a] = part.split('-').map(Number);
-      if (a < 1 || b > n || a > b) throw Error(`Pages ${part} galat hai, file mein ${n} pages hain.`);
-      for (let i = a; i <= b; i++) list.push(i - 1);
-    }
-    const out = await PDFLib.PDFDocument.create();
-    for (let c = 0; c < cur.copies; c++) (await out.copyPages(src, list)).forEach(pg => out.addPage(pg));
-    const fr = document.createElement('iframe'); fr.style.cssText = 'width:100%;height:420px';
-    fr.src = URL.createObjectURL(new Blob([await out.save()], {type: 'application/pdf'}));
-    fr.onload = () => { try { fr.contentWindow.print(); } catch (e) {} };
-    view.replaceChildren(fr);
-  } catch (e) { say(e.message); }
-};
-done.onclick = async () => { if (cur.after_print) await remove([cur]); close_(); };
-del.onclick = async () => { await remove([cur]); close_(); };
 </script>
