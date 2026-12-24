@@ -2,10 +2,11 @@
 <title>Print counter</title><link rel="stylesheet" href="style.css">
 <style>.row{display:flex;gap:8px}.card b.big{font-size:1.5rem;letter-spacing:.1em}.view canvas{width:100%;border:1px solid #cbd5e1;margin-top:8px}
 #sheet{display:none}
-@media print{body{border:0;background:#fff}main{display:none}#sheet{display:block}#sheet img{display:block;width:100%;height:98vh;object-fit:contain;break-after:page}#sheet img:last-child{break-after:auto}@page{margin:5mm}}</style>
+@media print{body{border:0;background:#fff}main{display:none}#sheet{display:block}#sheet img{display:block;width:100%;height:99vh;object-fit:contain;break-after:page}#sheet img:last-child{break-after:auto}@page{size:A4;margin:0}}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="crop.js"></script>
 <main><h1>Print counter</h1><p class="err" id="msg" hidden></p>
 <form class="card" id="login" hidden><label>Username<input id="user" required></label><label>Password<input type="password" id="pass" required></label><button>Login</button></form>
 <div id="panel" hidden><input id="search" inputmode="numeric" placeholder="OTP se dhoondhein"><p id="count"></p><div id="list"></div></div></main>
@@ -46,7 +47,7 @@ async function draw(bytes, scale, each) {
 async function printJob(j) {
   const f = await load(j), imgs = [];
   say('Print taiyaar ho raha hai…');
-  await draw(f.bytes, 2.5, c => imgs.push(c.toDataURL('image/jpeg', .92)));
+  await draw(f.bytes, j.name === 'ID-card.pdf' ? 4 : 2.5, c => imgs.push(c.toDataURL('image/jpeg', .92)));
   sheet.replaceChildren();
   for (let k = 0; k < j.copies; k++) for (const s of imgs) { const im = new Image(); im.src = s; sheet.append(im); }
   await Promise.all([...sheet.children].map(im => im.decode()));
@@ -69,6 +70,21 @@ function card(j) {
     el('p', `${j.color === 'color' ? '🎨 COLOR' : '⚫ BLACK & WHITE'} | Copies: ${j.copies}`), info);
   btn(box, 'File dekhein', async () => {
     if (view.childElementCount) return view.replaceChildren();
+    await draw((await load(j)).bytes, 1, c => view.append(c));
+  }, 'alt');
+  if (j.name === 'ID-card.pdf') btn(box, 'ID card dobara crop karein', async () => {
+    const d = await db.storage.from('pdfs').download(j.path);
+    if (d.error) throw Error('File nahi khuli.');
+    const pages = [];
+    await draw(new Uint8Array(await d.data.arrayBuffer()), 1, c => pages.push(c));
+    if (pages.length < 3) throw Error('Original photo nahi mili.');
+    const a = await cropper(pages[1], 'Front side'); if (!a) return;
+    const b = await cropper(pages[2], 'Back side'); if (!b) return;
+    const all = await PDFLib.PDFDocument.load(await idPdf([a, b], [pages[1], pages[2]]));
+    const one = await PDFLib.PDFDocument.create();
+    one.addPage((await one.copyPages(all, [0]))[0]);
+    files.set(j.otp, Promise.resolve({total: 3, selected: 1, bytes: await one.save()}));
+    view.replaceChildren();
     await draw((await load(j)).bytes, 1, c => view.append(c));
   }, 'alt');
   box.append(view, row);

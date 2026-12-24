@@ -1,20 +1,39 @@
 <!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="crop.js"></script>
 <title>PDF print</title><main><h1 id="shop"></h1><p class="err" id="err" hidden></p>
 <form class="card" id="f">
-<label>PDF file (max 10 MB)<input type="file" id="file" accept="application/pdf" required></label>
+<label>Kya print karna hai<select id="kind"><option value="pdf">PDF file</option><option value="id">ID card (front aur back photo)</option></select></label>
+<div id="idbox" hidden><label>Front photo<input type="file" id="front" accept="image/*"></label><div id="p0"></div><label>Back photo<input type="file" id="back" accept="image/*"></label><div id="p1"></div></div>
+<label id="fl">PDF file (max 10 MB)<input type="file" id="file" accept="application/pdf" required></label>
 <fieldset><legend>Print type</legend><label class="opt"><input type="radio" name="color" value="bw" checked> Black &amp; white</label><label class="opt"><input type="radio" name="color" value="color"> Color</label></fieldset>
-<label>Pages (khali chhodein to sabhi)<input id="pages" placeholder="jaise 1-3,5"></label>
+<label id="pl">Pages (khali chhodein to sabhi)<input id="pages" placeholder="jaise 1-3,5"></label>
 <label>Copies<input type="number" id="copies" value="1" min="1" max="50" required></label>
 <label>File kab delete ho<select id="del"><option value="0">Print hote hi</option><option value="15">15 minute</option><option value="60" selected>1 ghanta</option><option value="360">6 ghante</option><option value="1440">24 ghante</option></select></label>
 <button id="btn">Get print</button></form>
 <div class="card slip" id="slip" hidden><p>Counter par ye OTP batayein</p><div class="otp" id="otp"></div><p>Screenshot le lein.</p><button onclick="location.reload()">Doosri file bhejein</button></div></main>
 <script>
 shop.textContent = SHOP;
+const crops = [], originals = [];
+kind.onchange = () => { const id = kind.value === 'id'; idbox.hidden = !id; fl.hidden = pl.hidden = id; file.required = !id; };
+[front, back].forEach((input, i) => input.onchange = async () => {
+  if (!input.files[0]) return;
+  try {
+    const o = await photo(input.files[0]), c = await cropper(o, i ? 'Back side crop karein' : 'Front side crop karein');
+    input.value = '';
+    if (!c) return;
+    originals[i] = o; crops[i] = c; c.style.width = '100%'; [p0, p1][i].replaceChildren(c);
+  } catch (e) { err.textContent = e.message; err.hidden = false; }
+});
 f.onsubmit = async ev => {
   ev.preventDefault(); err.hidden = true;
-  const x = file.files[0], p = pages.value.replace(/\s/g, '') || 'all';
+  let x = file.files[0], p = pages.value.replace(/\s/g, '') || 'all';
   try {
+    const id = kind.value === 'id';
+    if (id) {
+      if (!crops[0] || !crops[1]) throw Error('Front aur back dono photo chunkar crop karein.');
+      x = new Blob([await idPdf(crops, originals)], {type: 'application/pdf'}); p = '1';
+    }
     if (x.size > 10 * 1048576) throw Error('File 10 MB se badi hai.');
     if (await x.slice(0, 5).text() !== '%PDF-') throw Error('Sirf PDF file chalegi.');
     if (p !== 'all' && !/^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(p)) throw Error('Pages aise likhein: 1-3,5');
@@ -22,7 +41,7 @@ f.onsubmit = async ev => {
     const path = crypto.randomUUID() + '.pdf';
     const up = await db.storage.from('pdfs').upload(path, x, {contentType: 'application/pdf'});
     if (up.error) throw Error('Upload nahi hua. Internet check karke dobara karein.');
-    const r = await db.rpc('create_job', {p_path: path, p_name: x.name, p_color: new FormData(f).get('color'), p_pages: p, p_copies: +copies.value, p_minutes: +del.value});
+    const r = await db.rpc('create_job', {p_path: path, p_name: id ? 'ID-card.pdf' : x.name, p_color: new FormData(f).get('color'), p_pages: p, p_copies: +copies.value, p_minutes: +del.value});
     if (r.error) throw Error('OTP nahi bana. Counter par batayein.');
     otp.textContent = r.data; f.hidden = true; slip.hidden = false;
   } catch (e) { err.textContent = e.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Get print'; }
