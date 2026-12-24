@@ -1,13 +1,12 @@
 <!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Print counter</title><link rel="stylesheet" href="style.css">
-<style>.row{display:flex;gap:8px}.card b.big{font-size:1.5rem;letter-spacing:.1em}.view canvas{width:100%;border:1px solid #cbd5e1;margin-top:8px}
-#sheet{display:none}
+<style>#sheet{display:none}
 @media print{body{border:0;background:#fff}main{display:none}#sheet{display:block}#sheet img{display:block;width:100%;height:99vh;object-fit:contain;break-after:page}#sheet img:last-child{break-after:auto}@page{size:A4;margin:0}}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="crop.js"></script>
-<main><h1>Print counter</h1><p class="err" id="msg" hidden></p>
+<main class="wide"><h1>Print counter</h1><p class="err" id="msg" hidden></p>
 <form class="card" id="login" hidden><label>Username<input id="user" required></label><label>Password<input type="password" id="pass" required></label><button>Login</button></form>
 <div id="panel" hidden><input id="search" inputmode="numeric" placeholder="OTP se dhoondhein"><p id="count"></p><div id="list"></div></div></main>
 <div id="sheet"></div>
@@ -47,7 +46,7 @@ async function draw(bytes, scale, each) {
 async function printJob(j) {
   const f = await load(j), imgs = [];
   say('Print taiyaar ho raha hai…');
-  await draw(f.bytes, j.name === 'ID-card.pdf' ? 4 : 2.5, c => imgs.push(c.toDataURL('image/jpeg', .92)));
+  await draw(f.bytes, j.name === 'ID-card.pdf' || j.name === 'Document.pdf' ? 4 : 2.5, c => imgs.push(c.toDataURL('image/jpeg', .92)));
   sheet.replaceChildren();
   for (let k = 0; k < j.copies; k++) for (const s of imgs) { const im = new Image(); im.src = s; sheet.append(im); }
   await Promise.all([...sheet.children].map(im => im.decode()));
@@ -61,29 +60,31 @@ async function download(j) {
   a.download = `print-${j.otp}.pdf`; document.body.append(a); a.click(); a.remove();
 }
 function card(j) {
-  const box = el('div', '', 'card'), info = el('p', 'Pages gin rahe hain…'), view = el('div', '', 'view'), row = el('div', '', 'row');
+  const box = el('div', '', 'card job'), info = el('p', 'Pages gin rahe hain…'), view = el('div', '', 'view'), row = el('div', '', 'row');
   const btn = (parent, label, fn, cls) => {
     const b = el('button', label, cls); parent.append(b);
     b.onclick = async () => { b.disabled = true; say(''); try { await fn(); } catch (e) { say(e.message); } b.disabled = false; };
   };
   box.append(el('b', j.otp, 'big'), el('div', j.name),
-    el('p', `${j.color === 'color' ? '🎨 COLOR' : '⚫ BLACK & WHITE'} | Copies: ${j.copies}`), info);
+    el('div', `${j.color === 'color' ? '🎨 COLOR' : '⚫ BLACK & WHITE'} | Copies: ${j.copies}`, 'tag'), info);
   btn(box, 'File dekhein', async () => {
     if (view.childElementCount) return view.replaceChildren();
     await draw((await load(j)).bytes, 1, c => view.append(c));
   }, 'alt');
-  if (j.name === 'ID-card.pdf') btn(box, 'ID card dobara crop karein', async () => {
+  const isId = j.name === 'ID-card.pdf';
+  if (isId || j.name === 'Document.pdf') btn(box, 'Photo edit karein (crop, rang)', async () => {
     const d = await db.storage.from('pdfs').download(j.path);
     if (d.error) throw Error('File nahi khuli.');
-    const pages = [];
-    await draw(new Uint8Array(await d.data.arrayBuffer()), 1, c => pages.push(c));
-    if (pages.length < 3) throw Error('Original photo nahi mili.');
-    const a = await cropper(pages[1], 'Front side'); if (!a) return;
-    const b = await cropper(pages[2], 'Back side'); if (!b) return;
-    const all = await PDFLib.PDFDocument.load(await idPdf([a, b], [pages[1], pages[2]]));
-    const one = await PDFLib.PDFDocument.create();
+    const pg = [];
+    await draw(new Uint8Array(await d.data.arrayBuffer()), 1, c => pg.push(c));
+    if (pg.length < (isId ? 3 : 2)) throw Error('Original photo nahi mili.');
+    const a = await cropper(pg[1], isId ? 'Front side' : 'Document', isId); if (!a) return;
+    let made;
+    if (isId) { const z = await cropper(pg[2], 'Back side', true); if (!z) return; made = await idPdf([a, z], [pg[1], pg[2]]); }
+    else made = await docPdf(a, pg[1]);
+    const all = await PDFLib.PDFDocument.load(made), one = await PDFLib.PDFDocument.create();
     one.addPage((await one.copyPages(all, [0]))[0]);
-    files.set(j.otp, Promise.resolve({total: 3, selected: 1, bytes: await one.save()}));
+    files.set(j.otp, Promise.resolve({total: pg.length, selected: 1, bytes: await one.save()}));
     view.replaceChildren();
     await draw((await load(j)).bytes, 1, c => view.append(c));
   }, 'alt');
@@ -93,7 +94,7 @@ function card(j) {
   btn(box, j.after_print ? 'Print ho gaya (file delete)' : 'Delete', async () => {
     if (box.dataset.sure) { await remove([j]); await refresh(); }
     else { box.dataset.sure = 1; say('Pakka delete karna hai? Wahi button dobara dabayein.'); }
-  }, 'alt');
+  }, 'danger');
   load(j).then(f => info.textContent = `Print: ${j.pages === 'all' ? 'sabhi pages' : 'page ' + j.pages} (${f.selected} of ${f.total}) | Total sheets side: ${f.selected * j.copies}`)
     .catch(e => info.textContent = e.message);
   return box;
