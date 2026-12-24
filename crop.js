@@ -45,17 +45,26 @@ function adjust(src, o) {
   }
   g.putImageData(img, 0, 0); return out;
 }
-// card=true: ID card ka size, warna crop ke hisaab se. Cancel par null
-function cropper(source, title, card) {
+// size: [w,h] pixel, 'a4', ya null (crop jaisa). Cancel par null
+function cropper(source, title, size) {
   return new Promise(done => {
     let src = source, shown, pts, normal = false, held = -1, off;
     const opt = {mode: 'orig', color: '#e11d48', bright: 0, contrast: 0};
     const chips = [['Original', 'orig'], ['Black & white', 'bw'], ['Saaf scan', 'scan'], ['Sirf red', 'keep', '#e11d48'], ['Sirf blue', 'keep', '#2563eb'], ['Sirf green', 'keep', '#16a34a'], ['Sirf yellow', 'keep', '#eab308']];
     const box = document.createElement('div'); box.className = 'ed';
-    box.innerHTML = '<div class="tools"><b></b></div><div class="stage"><canvas></canvas></div><div class="tools"><div class="chips" id="modes"></div><label>Custom rang (sirf ye rang rahega) <input type="color" value="#e11d48"></label><label>Brightness<input type="range" min="-60" max="60" value="0"></label><label>Contrast<input type="range" min="-60" max="60" value="0"></label><div class="row"><button type="button" class="alt">Perspective</button><button type="button" class="alt">Ghumayein</button></div><div class="row"><button type="button" class="danger">Cancel</button><button type="button">Ho gaya</button></div></div>';
+    box.innerHTML = '<b></b><div class="stage"><canvas></canvas></div><div class="adj" hidden><div class="chips" id="modes"></div><label>Custom rang <input type="color" value="#e11d48"></label><label>Brightness<input type="range" min="-60" max="60" value="0"></label><label>Contrast<input type="range" min="-60" max="60" value="0"></label></div><div class="row"><button type="button" class="alt">Perspective</button><button type="button" class="alt">Ghumayein</button><button type="button" class="alt">🎨 Rang</button></div><div class="row"><button type="button" class="danger">Cancel</button><button type="button">✓ Ho gaya</button></div>';
     box.querySelector('b').textContent = title + ': kono ko kheench kar set karein';
     const cv = box.querySelector('.stage canvas'), g = cv.getContext('2d'), [color, bright, contrast] = box.querySelectorAll('input');
-    const [mode, rot, no, ok] = box.querySelectorAll('.row button');
+    const [mode, rot, rang, no, ok] = box.querySelectorAll('.row button');
+    const stage = box.querySelector('.stage'), adj = box.querySelector('.adj');
+    const fit = () => { // canvas ko hamesha screen ke andar rakhta hai
+      const k = Math.min((stage.clientWidth - 32) / cv.width, (stage.clientHeight - 32) / cv.height);
+      cv.style.width = cv.width * k + 'px'; cv.style.height = cv.height * k + 'px';
+    };
+    const close = v => { removeEventListener('resize', onSize); document.body.style.overflow = ''; box.remove(); done(v); };
+    const onSize = () => { fit(); draw(); };
+    addEventListener('resize', onSize);
+    rang.onclick = () => { adj.hidden = !adj.hidden; onSize(); };
     const draw = () => {
       const px = cv.width / (cv.getBoundingClientRect().width || 300);
       g.drawImage(shown, 0, 0); g.strokeStyle = '#facc15'; g.lineWidth = 3 * px;
@@ -71,7 +80,7 @@ function cropper(source, title, card) {
     const reset = () => {
       cv.width = src.width; cv.height = src.height;
       const a = src.width * .08, b = src.height * .08, c = src.width - a, d = src.height - b;
-      pts = [{x: a, y: b}, {x: c, y: b}, {x: c, y: d}, {x: a, y: d}]; paint();
+      pts = [{x: a, y: b}, {x: c, y: b}, {x: c, y: d}, {x: a, y: d}]; fit(); paint();
     };
     const at = e => { const r = cv.getBoundingClientRect(); return {x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height}; };
     cv.onpointerdown = e => { const p = at(e), d = pts.map(q => Math.hypot(q.x - p.x, q.y - p.y)); held = d.indexOf(Math.min(...d)); off = {x: pts[held].x - p.x, y: pts[held].y - p.y}; cv.setPointerCapture(e.pointerId); draw(); };
@@ -99,24 +108,28 @@ function cropper(source, title, card) {
     rot.onclick = () => { const c = canvasOf(src.height, src.width), x = c.getContext('2d'); x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(src, 0, 0); src = c; reset(); };
     ok.onclick = () => {
       const len = (i, j) => Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
-      const out = warp(shown, pts, card ? 1011 : Math.max(len(0, 1), len(3, 2)), card ? 638 : Math.max(len(0, 3), len(1, 2)));
-      box.remove(); done(out);
+      let w = Math.max(len(0, 1), len(3, 2)), h = Math.max(len(0, 3), len(1, 2));
+      if (size === 'a4') [w, h] = w > h ? [1754, 1240] : [1240, 1754];
+      else if (size) [w, h] = size;
+      close(warp(shown, pts, w, h));
     };
-    no.onclick = () => { box.remove(); done(null); };
-    document.body.append(box); reset(); requestAnimationFrame(draw);
+    no.onclick = () => close(null);
+    document.body.style.overflow = 'hidden'; document.body.append(box); reset(); requestAnimationFrame(onSize);
   });
 }
 const jpg = (pdf, c) => pdf.embedJpg(c.toDataURL('image/jpeg', .9));
 async function addOriginals(pdf, list) { for (const o of list) pdf.addPage([o.width, o.height]).drawImage(await jpg(pdf, o), {x: 0, y: 0, width: o.width, height: o.height}); return pdf.save(); }
 // page 1 print hota hai, baaki pages original photo hain (admin edit ke liye)
-async function idPdf(crops, originals) {
-  const pdf = await PDFLib.PDFDocument.create(), a4 = pdf.addPage([595.28, 841.89]), w = 242.65, h = 153.07;
+const cardPx = mm => mm.map(v => Math.round(v * 300 / 25.4));
+async function idPdf(crops, originals, mm) {
+  const pdf = await PDFLib.PDFDocument.create(), a4 = pdf.addPage([595.28, 841.89]), [w, h] = mm.map(v => v * 72 / 25.4);
   for (let i = 0; i < 2; i++) a4.drawImage(await jpg(pdf, crops[i]), {x: (595.28 - w) / 2, y: 841.89 - 70 - h - i * (h + 30), width: w, height: h});
   return addOriginals(pdf, originals);
 }
-async function docPdf(crop, original) {
+async function docPdf(crop, original, full) {
+  if (full && crop.width > crop.height) { const r = canvasOf(crop.height, crop.width), x = r.getContext('2d'); x.translate(r.width, 0); x.rotate(Math.PI / 2); x.drawImage(crop, 0, 0); crop = r; }
   const pdf = await PDFLib.PDFDocument.create(), a4 = pdf.addPage([595.28, 841.89]);
-  const k = Math.min(555 / crop.width, 802 / crop.height), w = crop.width * k, h = crop.height * k;
+  const k = Math.min(555 / crop.width, 802 / crop.height), w = full ? 579 : crop.width * k, h = full ? 826 : crop.height * k;
   a4.drawImage(await jpg(pdf, crop), {x: (595.28 - w) / 2, y: (841.89 - h) / 2, width: w, height: h});
   return addOriginals(pdf, [original]);
 }

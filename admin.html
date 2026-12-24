@@ -46,7 +46,7 @@ async function draw(bytes, scale, each) {
 async function printJob(j) {
   const f = await load(j), imgs = [];
   say('Print taiyaar ho raha hai…');
-  await draw(f.bytes, j.name === 'ID-card.pdf' || j.name === 'Document.pdf' ? 4 : 2.5, c => imgs.push(c.toDataURL('image/jpeg', .92)));
+  await draw(f.bytes, /^(ID-card|Document)/.test(j.name) ? 4 : 2.5, c => imgs.push(c.toDataURL('image/jpeg', .92)));
   sheet.replaceChildren();
   for (let k = 0; k < j.copies; k++) for (const s of imgs) { const im = new Image(); im.src = s; sheet.append(im); }
   await Promise.all([...sheet.children].map(im => im.decode()));
@@ -71,17 +71,18 @@ function card(j) {
     if (view.childElementCount) return view.replaceChildren();
     await draw((await load(j)).bytes, 1, c => view.append(c));
   }, 'alt');
-  const isId = j.name === 'ID-card.pdf';
-  if (isId || j.name === 'Document.pdf') btn(box, 'Photo edit karein (crop, rang)', async () => {
+  const isId = j.name.startsWith('ID-card'), full = j.name !== 'Document-fit.pdf';
+  const size = (j.name.match(/([\d.]+)x([\d.]+)/) || [0, 85.6, 54]).slice(1).map(Number);
+  if (isId || j.name.startsWith('Document')) btn(box, 'Photo edit karein (crop, rang)', async () => {
     const d = await db.storage.from('pdfs').download(j.path);
     if (d.error) throw Error('File nahi khuli.');
     const pg = [];
     await draw(new Uint8Array(await d.data.arrayBuffer()), 1, c => pg.push(c));
     if (pg.length < (isId ? 3 : 2)) throw Error('Original photo nahi mili.');
-    const a = await cropper(pg[1], isId ? 'Front side' : 'Document', isId); if (!a) return;
+    const a = await cropper(pg[1], isId ? 'Front side' : 'Document', isId ? cardPx(size) : full ? 'a4' : null); if (!a) return;
     let made;
-    if (isId) { const z = await cropper(pg[2], 'Back side', true); if (!z) return; made = await idPdf([a, z], [pg[1], pg[2]]); }
-    else made = await docPdf(a, pg[1]);
+    if (isId) { const z = await cropper(pg[2], 'Back side', cardPx(size)); if (!z) return; made = await idPdf([a, z], [pg[1], pg[2]], size); }
+    else made = await docPdf(a, pg[1], full);
     const all = await PDFLib.PDFDocument.load(made), one = await PDFLib.PDFDocument.create();
     one.addPage((await one.copyPages(all, [0]))[0]);
     files.set(j.otp, Promise.resolve({total: pg.length, selected: 1, bytes: await one.save()}));

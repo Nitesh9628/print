@@ -17,8 +17,11 @@ button.alt{background:#e0e7ff;color:#172554}button.danger{background:#fee2e2;col
 #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;align-items:start}
 .job .big{display:block;font-size:2rem;letter-spacing:.15em;color:#1d4ed8}.tag{display:inline-block;background:#e0e7ff;border-radius:99px;padding:3px 12px;font-weight:700}
 .view canvas{width:100%;margin-top:8px;border:1px solid #cbd5f5}
-.ed{position:fixed;inset:0;z-index:99;background:#0f172a;color:#fff;display:flex;flex-direction:column;height:100dvh}
-.ed .stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px}
-.ed .stage canvas{max-height:100%;touch-action:none}
-.ed .tools{padding:8px 10px;max-height:42dvh;overflow:auto}.ed label{margin:4px 0;font-size:.85rem}.ed input[type=range]{width:100%}
-.ed .chips{display:flex;gap:6px;overflow-x:auto}.ed .chips button{width:auto;flex:none;min-height:40px;padding:6px 14px}.ed button{margin-top:6px}.ed button.on{background:#facc15;color:#111}
+.ed{position:fixed;inset:0;z-index:99;background:#0f172a;color:#fff;display:flex;flex-direction:column;padding:8px 10px calc(8px + env(safe-area-inset-bottom));text-align:center}
+.ed .stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}.ed canvas{touch-action:none;max-width:none}
+.ed .adj{max-height:30vh;overflow:auto;font-size:.85rem}.ed label{margin:4px 0}.ed input[type=range]{width:100%}
+.ed .chips{display:flex;gap:6px;overflow-x:auto}.ed .chips button{width:auto;flex:none;min-height:38px;padding:4px 14px}.ed button{margin-top:6px}.ed button.on{background:#facc15;color:#111}
+body{background:linear-gradient(180deg,#dbe4ff,#f5f7ff 320px);min-height:100vh}
+h1{text-align:center;border:0;border-radius:22px;background:linear-gradient(135deg,#1e3a8a,#7c3aed 60%,#db2777);box-shadow:0 10px 24px #4c1d9540}
+.card{border:1px solid #e0e7ff}#btn{min-height:56px;font-size:1.15rem;background:linear-gradient(90deg,#1d4ed8,#7c3aed)}
+input[type=file]{font-size:.9rem;border-style:dashed!important}.tiles span{font-weight:700;font-size:.9rem}#cust label{flex:1}
