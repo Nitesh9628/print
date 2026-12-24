@@ -1,15 +1,35 @@
 <!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Print counter</title><link rel="stylesheet" href="style.css">
-<style>#sheet{display:none}
-@media print{body{border:0;background:#fff}main{display:none}#sheet{display:block}#sheet img{display:block;width:100%;height:99vh;object-fit:contain;break-after:page}#sheet img:last-child{break-after:auto}@page{size:A4;margin:0}}</style>
+<style>
+body.adm{background:#f1f5f9;min-height:100vh;color:#0f172a;border:0}
+.adm aside{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#0f172a;color:#fff;padding:12px 14px}
+.adm .brand{flex:1 1 100%;font-weight:800;font-size:1.1rem}.adm .brand small{display:block;font-weight:400;color:#94a3b8;font-size:.8rem}
+.adm aside a,.adm aside button{flex:1;width:auto;min-height:44px;margin:0;padding:10px 14px;border-radius:8px;text-align:center;text-decoration:none;font:700 .95rem system-ui}
+.adm aside a{background:linear-gradient(90deg,#facc15,#fb923c);color:#111}.adm aside button{background:#334155;color:#fff}.adm aside button:hover{background:#dc2626}
+.adm main{max-width:1200px;padding:18px}.adm h2{margin:0 0 14px;font-size:1.4rem}
+.adm .card{border-radius:12px;box-shadow:0 1px 4px #0f172a1f;border:1px solid #e2e8f0}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+.stats div{background:#fff;border:1px solid #e2e8f0;border-left:5px solid #2563eb;border-radius:10px;padding:10px 14px;color:#64748b;font-size:.85rem}
+.stats b{display:block;font-size:1.7rem;color:#0f172a}.stats div:nth-child(2){border-left-color:#db2777}.stats div:nth-child(3){border-left-color:#475569}.stats div:nth-child(4){border-left-color:#16a34a}
+.adm #login{max-width:380px;margin:40px auto;padding:28px}
+.adm .job{border-top:4px solid #2563eb;overflow-wrap:anywhere;margin:0}.adm .job button{min-height:42px;border-radius:8px}
+@media(min-width:800px){body.adm{display:grid;grid-template-columns:230px 1fr}
+.adm aside{flex-direction:column;flex-wrap:nowrap;align-items:stretch;position:sticky;top:0;height:100vh;padding:20px 14px}
+.adm aside .brand,.adm aside a,.adm aside button{flex:none}.adm aside button{margin-top:auto}
+.adm main{margin:0;width:100%;padding:26px}.stats{grid-template-columns:repeat(4,1fr)}}
+#sheet{display:none}
+@media print{body.adm{display:block;background:#fff}.adm aside,.adm main{display:none}#sheet{display:block}#sheet img{display:block;width:100%;height:99vh;object-fit:contain;break-after:page}#sheet img:last-child{break-after:auto}@page{size:A4;margin:0}}
+</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="crop.js"></script>
-<main class="wide"><h1>Print counter</h1><a href="https://nkscanify.netlify.app" target="_blank" rel="noopener" style="display:block;margin:0 0 14px;padding:14px;border-radius:14px;text-align:center;text-decoration:none;font-weight:800;font-size:1.1rem;color:#111;background:linear-gradient(90deg,#facc15,#fb923c);box-shadow:0 6px 18px #f59e0b66">⚡ Get NK Scanify &amp; Tools</a>
-<p class="err" id="msg" hidden></p>
+<body class="adm"><aside><div class="brand"><span id="shopname"></span><small>Admin Panel</small></div>
+<a href="https://nkscanify.netlify.app" target="_blank" rel="noopener">⚡ Get NK Scanify &amp; Tools</a>
+<button type="button" id="logout" hidden>⎋ Logout</button></aside>
+<main><h2>Print Queue</h2><p class="err" id="msg" hidden></p>
 <form class="card" id="login" hidden><label>Username<input id="user" required></label><label>Password<input type="password" id="pass" required></label><button>Login</button></form>
-<div id="panel" hidden><input id="search" inputmode="numeric" placeholder="OTP se dhoondhein"><p id="count"></p><div id="list"></div></div></main>
+<div id="panel" hidden><div class="stats"><div>Pending files<b id="n0">0</b></div><div>Color jobs<b id="n1">0</b></div><div>B&amp;W jobs<b id="n2">0</b></div><div>Total copies<b id="n3">0</b></div></div><input id="search" inputmode="numeric" placeholder="OTP se dhoondhein"><p id="count"></p><div id="list"></div></div></main>
 <div id="sheet"></div>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -124,10 +144,14 @@ async function refresh() {
   for (const [code, c] of cards) if (!codes.has(code)) { c.remove(); cards.delete(code); files.delete(code); }
   for (const j of live) if (!cards.has(j.otp)) { const c = card(j); cards.set(j.otp, c); list.prepend(c); }
   count.textContent = live.length ? `${live.length} file pending` : 'Abhi koi file nahi hai.';
+  const color = live.filter(j => j.color === 'color').length;
+  [live.length, color, live.length - color, live.reduce((t, j) => t + j.copies, 0)].forEach((v, i) => document.getElementById('n' + i).textContent = v);
   filter();
 }
-function show(on) { login.hidden = on; panel.hidden = !on; if (on) { orphans(); refresh(); setInterval(refresh, 10000); } }
+function show(on) { login.hidden = on; panel.hidden = !on; logout.hidden = !on; if (on) { orphans(); refresh(); setInterval(refresh, 10000); } }
 search.oninput = filter;
+shopname.textContent = SHOP;
+logout.onclick = async () => { logout.disabled = true; await db.auth.signOut({scope: 'local'}); location.reload(); };
 db.auth.getSession().then(r => show(!!r.data.session));
 login.onsubmit = async e => {
   e.preventDefault();
