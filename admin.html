@@ -1,0 +1,58 @@
+<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<title>Print counter</title><main><h1>Print counter</h1><p class="err" id="msg" hidden></p>
+<form class="card" id="login" hidden><label>Username<input id="user" autocomplete="username" required></label><label>Password<input type="password" id="pass" required></label><button>Login</button></form>
+<div id="panel" hidden><form class="card" id="find"><label>Customer ka OTP<input id="otp" inputmode="numeric" pattern="\d{6}" maxlength="6" required></label><button>File kholein</button></form>
+<div class="card" id="job" hidden><p id="info" style="white-space:pre-line;font-weight:700;font-size:1.2rem"></p><button id="print">Print karein</button><div id="view"></div><button class="alt" id="done">Print ho gaya</button><button class="alt" id="del">File abhi delete karein</button></div></div></main>
+<script>
+let cur;
+const say = t => { msg.textContent = t; msg.hidden = !t; };
+async function remove(rows) {
+  if (!rows.length) return;
+  const s = await db.storage.from('pdfs').remove(rows.map(r => r.path));
+  if (s.error) return say('File delete nahi hui, dobara koshish karein.');
+  await db.from('jobs').delete().in('otp', rows.map(r => r.otp));
+}
+async function cleanup() {
+  const all = await db.from('jobs').select('otp,path,expires');
+  if (all.error) return;
+  await remove(all.data.filter(r => new Date(r.expires) < new Date()));
+  // bina OTP wali adhoori uploads
+  const files = await db.storage.from('pdfs').list('', {limit: 1000});
+  const used = new Set(all.data.map(r => r.path));
+  const old = (files.data || []).filter(x => !used.has(x.name) && Date.now() - new Date(x.created_at) > 3600000).map(x => x.name);
+  if (old.length) await db.storage.from('pdfs').remove(old);
+}
+function show(on) { login.hidden = on; panel.hidden = !on; if (on) { cleanup(); setInterval(cleanup, 300000); } }
+db.auth.getSession().then(r => show(!!r.data.session));
+login.onsubmit = async e => { e.preventDefault(); const r = await db.auth.signInWithPassword({email: user.value.trim().toLowerCase().replace(/[^a-z0-9]/g, '') + '@example.com', password: pass.value}); say(r.error ? 'Login galat hai.' : ''); if (!r.error) show(true); };
+function close_() { job.hidden = true; view.innerHTML = ''; otp.value = ''; cur = null; }
+find.onsubmit = async e => {
+  e.preventDefault(); const code = otp.value; close_(); otp.value = code; say('');
+  const r = await db.from('jobs').select().eq('otp', code).gt('expires', new Date().toISOString()).maybeSingle();
+  if (!r.data) return say('Ye OTP nahi mila, ya file delete ho chuki hai.');
+  cur = r.data; job.hidden = false;
+  info.textContent = `${cur.name}\n${cur.color === 'color' ? 'COLOR' : 'BLACK & WHITE'}\nPages: ${cur.pages}\nCopies: ${cur.copies} (dialog mein 1 rakhein)`;
+};
+print.onclick = async () => {
+  try {
+    const d = await db.storage.from('pdfs').download(cur.path);
+    if (d.error) throw Error('File nahi khuli.');
+    const src = await PDFLib.PDFDocument.load(await d.data.arrayBuffer()), n = src.getPageCount(), list = [];
+    for (const part of cur.pages === 'all' ? ['1-' + n] : cur.pages.split(',')) {
+      const [a, b = a] = part.split('-').map(Number);
+      if (a < 1 || b > n || a > b) throw Error(`Pages ${part} galat hai, file mein ${n} pages hain.`);
+      for (let i = a; i <= b; i++) list.push(i - 1);
+    }
+    const out = await PDFLib.PDFDocument.create();
+    for (let c = 0; c < cur.copies; c++) (await out.copyPages(src, list)).forEach(pg => out.addPage(pg));
+    const fr = document.createElement('iframe'); fr.style.cssText = 'width:100%;height:420px';
+    fr.src = URL.createObjectURL(new Blob([await out.save()], {type: 'application/pdf'}));
+    fr.onload = () => { try { fr.contentWindow.print(); } catch (e) {} };
+    view.replaceChildren(fr);
+  } catch (e) { say(e.message); }
+};
+done.onclick = async () => { if (cur.after_print) await remove([cur]); close_(); };
+del.onclick = async () => { await remove([cur]); close_(); };
+</script>
