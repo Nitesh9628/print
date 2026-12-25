@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Face Photo Repair</title>
+<style>
+:root{--bg:#0b0e1c;--card:#161c33;--line:#2b3355;--ink:#eef1ff;--mut:#9fa9cc;--acc:#6d5cf6;--grad:linear-gradient(135deg,#7c5cff,#18b7d8)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0;flex:1}header>svg{font-size:22px;color:#8f7dff}
+main{flex:1;min-height:0;width:100%;max-width:1000px;margin:auto;display:flex;flex-direction:column;padding:8px 10px calc(8px + env(safe-area-inset-bottom));text-align:center}
+.screen{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+#home{justify-content:center;align-items:center;overflow:auto}
+.drop{width:min(100%,420px);border:2px dashed var(--acc);border-radius:22px;padding:34px 16px;background:var(--card);cursor:pointer}
+.drop>svg{font-size:46px;color:#8f7dff}.drop b{display:block;font-size:18px;margin-top:8px}
+#file{position:absolute;opacity:0;width:1px;height:1px}.drop:focus-within{outline:2px solid #fff}
+.area{position:relative;flex:1;min-height:0}
+.area canvas{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;border-radius:12px}
+#pick{cursor:crosshair;touch-action:manipulation}
+#ask{margin:0;background:var(--card);border-radius:12px;padding:7px 10px}
+.row{display:flex;gap:8px;justify-content:center}
+button{font:inherit;color:#fff;background:#283056;border:0;border-radius:12px;padding:11px 14px;min-height:44px;cursor:pointer}
+.row button{flex:1;max-width:260px}.go{background:var(--grad);font-weight:700}button:disabled{opacity:.4}
+.chips button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;padding:6px 2px;min-width:0;color:var(--mut)}
+.chips button.on{background:var(--acc);color:#fff}.chips svg{font-size:17px}
+label{display:block;text-align:left;color:var(--mut)}
+input[type=range]{width:100%;height:34px;accent-color:var(--acc)}
+#msg{margin:0 0 6px;color:#ffd27d}#msg:empty{display:none}
+.note{color:var(--mut);font-size:12px;max-width:420px;margin:0}
+#manual{font-size:12px;margin:4px 0}#manual input{max-width:100%}
+@media(min-width:760px),(orientation:landscape) and (max-height:520px){#step2,#res{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr)}.side{justify-content:center;overflow:auto}}
+.side{display:flex;flex-direction:column;gap:8px;min-height:0}
+#load{position:fixed;inset:0;z-index:9;background:#080b16ee;display:flex;align-items:center;justify-content:center;padding:16px}
+.box{width:min(100%,360px);background:var(--card);border-radius:20px;padding:18px}
+.spin{width:52px;height:52px;margin:auto;border-radius:50%;border:6px solid #303a62;border-top-color:var(--acc);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+#stage{font-weight:600}progress{width:100%;height:14px;accent-color:#18b7d8}
+#mstat{font-size:12px;color:var(--mut);margin-bottom:6px}#mbar{display:block;height:6px}#retry{min-height:32px;padding:4px 10px}
+</style>
+</head>
+<body>
+<header><i class="fa-solid fa-wand-magic-sparkles"></i><h1>AI Face Photo Repair</h1><button id="newb" aria-label="Nayi photo" hidden><i class="fa-solid fa-plus"></i> Nayi</button></header>
+<main>
+<div id="mstat"><span id="mtext" role="status"></span> <button id="retry" hidden><i class="fa-solid fa-rotate-right"></i> Dobara koshish</button><progress id="mbar" max="1" hidden></progress></div>
+<p id="msg" role="status"></p>
+<p id="manual" hidden>Model file khud chunein (gfpgan_1.4_w16.onnx): <input type="file" id="model" accept=".onnx"></p>
+<section class="screen" id="home">
+ <label class="drop" style="text-align:center"><i class="fa-solid fa-cloud-arrow-up"></i><b>Photo chunein</b><span>Original dhundhli photo lagayein</span><input type="file" id="file" accept="image/*"></label>
+ <p class="note"><i class="fa-solid fa-lock"></i> Photo aapke device mein hi rehti hai. AI bareekiyan andaze se banata hai, isliye ID ya sarkari form ke liye istemal na karein.</p>
+</section>
+<section class="screen" id="step2" hidden>
+ <div class="area"><canvas id="pick"></canvas></div>
+ <div class="side"><p id="ask"></p>
+  <div class="row"><button id="redo"><i class="fa-solid fa-arrow-rotate-left"></i> Dobara</button><button class="go" id="run" disabled><i class="fa-solid fa-screwdriver-wrench"></i> Repair karein</button></div></div>
+</section>
+<section class="screen" id="res" hidden>
+ <div class="area"><canvas id="out"></canvas></div>
+ <div class="side"><div id="sl"></div><div class="row chips" id="chips"></div>
+  <div class="row"><button id="ba"><i class="fa-solid fa-eye"></i> Pehle / Baad</button><button class="go" id="dl"><i class="fa-solid fa-download"></i> Download</button></div></div>
+</section>
+</main>
+<div id="load" hidden role="dialog" aria-modal="true" aria-label="Processing"><div class="box">
+ <div class="spin"></div>
+ <p id="stage" role="status"></p>
+ <progress id="bar" max="1"></progress>
+ <p id="pct"></p><p><small id="time"></small></p>
+ <button id="stop">Rokein</button>
+</div></div>
+<p id="manual" hidden>Model download nahi hua? gfpgan_1.4_w16.onnx file khud chunein:<br><input type="file" id="model" accept=".onnx"></p>
+
+<script id="wk" type="text/js-worker">
+const CDN='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+const URL_M='https://huggingface.co/openpixels-app/browser-models/resolve/main/gfpgan_1.4_w16.onnx';
+importScripts(CDN+'ort.webgpu.min.js');
+ort.env.wasm.wasmPaths=CDN;ort.env.wasm.numThreads=1;
+let bytes=null,session=null,gpu=true,job=null;
+const getModel=()=>job||(job=download().then(b=>bytes=b,e=>{job=null;throw e;}));
+async function download(){
+  let cache=null;
+  try{cache=await caches.open('face-model');const hit=await cache.match(URL_M);if(hit)return new Uint8Array(await hit.arrayBuffer());}catch(e){}
+  const res=await fetch(URL_M);if(!res.ok)throw new Error('Model download fail '+res.status);
+  const total=+res.headers.get('content-length')||170305678,reader=res.body.getReader(),parts=[];let got=0;
+  for(;;){const{done,value}=await reader.read();if(done)break;parts.push(value);got+=value.length;postMessage({progress:Math.min(1,got/total)});}
+  const blob=new Blob(parts);try{if(cache)await cache.put(URL_M,new Response(blob));}catch(e){}
+  return new Uint8Array(await blob.arrayBuffer());
+}
+async function run(input){
+  if(!session){
+    if(gpu){try{if(!navigator.gpu||!(await navigator.gpu.requestAdapter()))throw 0;session=await ort.InferenceSession.create(bytes,{executionProviders:['webgpu']});}catch(e){gpu=false;}}
+    if(!session)session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm']});
+  }
+  postMessage({status:'AI chehra repair kar raha hai, kuch minute lag sakte hain...'});
+  const out=await session.run({[session.inputNames[0]]:new ort.Tensor('float32',input,[1,3,512,512])});
+  return new Float32Array(out[session.outputNames[0]].data);
+}
+onmessage=async({data})=>{
+  try{
+    if(data.model){bytes=new Uint8Array(data.model);session=null;return postMessage({ready:true});}
+    if(data.prepare){if(!bytes){postMessage({status:'Model download shuru ho raha hai...'});await getModel();}return postMessage({ready:true});}
+    if(!bytes){postMessage({status:'Model download shuru ho raha hai...'});await getModel();}
+    if(!session)postMessage({status:'Model chalu ho raha hai...'});
+    let y;
+    try{y=await run(data.input.slice());}
+    catch(e){if(!gpu)throw e;gpu=false;session=null;y=await run(data.input.slice());}
+    postMessage({y},[y.buffer]);
+  }catch(e){postMessage({error:String(e.message||e),noModel:!bytes});}
+};
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/js/all.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const ASK=['<b>2.</b> Photo mein <b>baayin taraf wali aankh</b> ke beech tap karein','Ab <b>daayin taraf wali aankh</b> ke beech tap karein','Ab <b>munh (hothon) ke beech</b> tap karein','Theek hai. Ab “Photo repair karein” dabayein.'];
+const DST=[[192.98,239.95],[318.90,240.19],[257.18,371.28]];
+const SL=[['mix','AI ka asar (kam = asli chehre ke zyada kareeb)',0,100,90],['warm','Peela/laal kam ya zyada',-50,50,-15],['bri','Brightness',-50,50,0],['con','Contrast',-50,50,0],['sat','Rang',-50,50,-5]];
+let src=null,pts=[],plain=null,fixed=null,showOld=false,busy=false,name='photo',timer,worker;
+$('sl').innerHTML=SL.map(([k,t,a,b,v])=>`<label>${t}<input type="range" id="${k}" min="${a}" max="${b}" value="${v}"></label>`).join('');
+function show(id){['home','step2','res'].forEach(n=>$(n).hidden=n!==id);$('newb').hidden=id==='home';}
+$('newb').onclick=()=>{if(busy)return;$('msg').textContent='';show('home');};
+const ICONS=['wand-magic-sparkles','temperature-half','sun','circle-half-stroke','droplet'], NAMES=['AI asar','Garmi','Roshni','Contrast','Rang'];
+$('chips').innerHTML=NAMES.map((n,i)=>`<button data-i="${i}"><i class="fa-solid fa-${ICONS[i]}"></i>${n}</button>`).join('');
+function pickSlider(i){[...$('sl').children].forEach((l,n)=>l.hidden=n!==i);[...$('chips').children].forEach((b,n)=>b.classList.toggle('on',n===i));}
+$('chips').onclick=e=>{const b=e.target.closest('button');if(b)pickSlider(+b.dataset.i);};
+pickSlider(0);
+const make=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
+const ctx=c=>{const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';return x;};
+
+function drawPick(){
+  const c=$('pick');c.width=src.width;c.height=src.height;const x=ctx(c);x.drawImage(src,0,0);
+  x.fillStyle='#00ff9d';x.strokeStyle='#000';
+  const r=Math.max(7,src.width/45);x.font='bold '+r*1.3+'px sans-serif';x.textAlign='center';x.textBaseline='middle';
+  pts.forEach((p,i)=>{x.fillStyle='#00ff9d';x.beginPath();x.arc(p[0],p[1],r,0,7);x.fill();x.stroke();x.fillStyle='#000';x.fillText(i+1,p[0],p[1]);});
+  $('ask').innerHTML=ASK[pts.length]+' <b style="color:#00ff9d">Nishan: '+pts.length+' / 3</b>'+(pts.length<3?' ':'');$('run').disabled=pts.length<3||busy;
+}
+$('file').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||busy)return;
+  const img=new Image(),u=URL.createObjectURL(f);
+  img.onload=()=>{const k=Math.min(1,1600/Math.max(img.width,img.height));src=make(Math.round(img.width*k),Math.round(img.height*k));
+    const x=ctx(src);x.fillStyle='#fff';x.fillRect(0,0,src.width,src.height);x.drawImage(img,0,0,src.width,src.height);URL.revokeObjectURL(u);
+    name=f.name.replace(/\.[^.]+$/,'');pts=[];show('step2');$('msg').textContent='';drawPick();};
+  img.onerror=()=>$('msg').textContent='Photo khul nahi payi. JPG ya PNG chunein.';
+  img.src=u;
+};
+$('pick').onclick=e=>{
+  if(pts.length>2||busy)return;const r=e.target.getBoundingClientRect();
+  pts.push([(e.clientX-r.left)*src.width/r.width,(e.clientY-r.top)*src.height/r.height]);drawPick();
+};
+$('redo').onclick=()=>{if(busy)return;pts=[];drawPick();};
+
+// teen nishan se chehre ko model ke saanche par baithana (ghumana + chhota/bada + khiskana)
+function fit(from,to){
+  const mean=a=>[0,1].map(k=>a.reduce((s,p)=>s+p[k],0)/a.length), m=mean(from), n=mean(to);
+  let a=0,b=0,d=0;
+  from.forEach((p,i)=>{const x=p[0]-m[0],y=p[1]-m[1],u=to[i][0]-n[0],v=to[i][1]-n[1];a+=x*u+y*v;b+=x*v-y*u;d+=x*x+y*y;});
+  a/=d;b/=d;
+  return [a,b,-b,a,n[0]-a*m[0]+b*m[1],n[1]-b*m[0]-a*m[1]];
+}
+let clock,fail=null;
+function step(t,p){
+  $('stage').textContent=t;
+  if(p===undefined){$('bar').removeAttribute('value');$('pct').textContent='';}
+  else{$('bar').value=p;$('pct').textContent=Math.round(p*100)+'%  ('+Math.round(p*170)+' / 170 MB)';}
+}
+function panel(on){
+  $('load').hidden=!on;clearInterval(clock);if(!on)return;
+  const t0=Date.now(),tick=()=>$('time').textContent='Samay: '+Math.round((Date.now()-t0)/1000)+' second';
+  tick();clock=setInterval(tick,1000);
+}
+$('stop').onclick=()=>{if(worker)worker.terminate();worker=null;if(fail)fail(new Error('Aapne rok diya'));};
+function infer(input,msg){
+  return new Promise((ok,no)=>{
+    fail=no;
+    worker=worker||new Worker(URL.createObjectURL(new Blob([$('wk').textContent],{type:'text/javascript'})));
+    worker.onerror=()=>{worker=null;no(new Error('Library load nahi hui, internet check karein'));};
+    worker.onmessage=({data})=>{
+      if(data.progress!==undefined){step('AI model download ho raha hai',data.progress);strip('AI model download: '+Math.round(data.progress*100)+'% ('+Math.round(data.progress*170)+' / 170 MB)',data.progress);}
+      else if(data.status)step(data.status);
+      else if(data.y)ok(data.y);
+      else if(data.ready)ok();
+      else if(data.error){if(data.noModel)$('manual').hidden=false;no(new Error(data.error));}
+    };
+    worker.postMessage(msg||{input});
+  });
+}
+let ready=null;
+function strip(t,p){
+  $('mtext').textContent=t;$('mbar').hidden=p===undefined;if(p!==undefined)$('mbar').value=p;
+}
+// website khulte hi model download; dobara bulane par wahi download chalta rehta hai
+function prepare(){
+  if(!ready){
+    $('retry').hidden=true;strip('AI model tayar ho raha hai...',0);
+    ready=infer(null,{prepare:true}).then(()=>strip('AI model tayar hai'),e=>{ready=null;strip('Model download nahi hua: '+e.message);$('retry').hidden=false;throw e;});
+  }
+  return ready;
+}
+$('retry').onclick=()=>prepare().catch(()=>{});
+$('run').onclick=async()=>{
+  if(Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1])<8||pts[1][0]<pts[0][0]){$('msg').textContent='Nishan galat lage hain. Dobara lagayein.';return;}
+  busy=true;$('run').disabled=true;$('manual').hidden=true;$('msg').textContent='';
+  panel(true);step('Tayari ho rahi hai...');
+  try{
+    await new Promise(r=>setTimeout(r,50));
+    const M=fit(pts,DST), face=make(512,512), f=ctx(face);
+    f.fillStyle='#808080';f.fillRect(0,0,512,512);f.setTransform(...M);f.drawImage(src,0,0);
+    const d=f.getImageData(0,0,512,512).data, input=new Float32Array(3*512*512);
+    for(let i=0;i<512*512;i++)for(let c=0;c<3;c++)input[c*512*512+i]=d[i*4+c]/127.5-1;
+    await prepare();
+    const y=await infer(input);
+    const im=new ImageData(512,512);
+    for(let i=0;i<512*512;i++){
+      for(let c=0;c<3;c++)im.data[i*4+c]=(y[c*512*512+i]+1)*127.5;
+      // kinare narm, taaki jod na dikhe
+      const px=i%512,py=i>>9,edge=Math.min(px,py,511-px,511-py);
+      im.data[i*4+3]=255*Math.min(1,edge/48);
+    }
+    const rest=make(512,512);ctx(rest).putImageData(im,0,0);
+    const s=Math.hypot(M[0],M[1]), k=Math.min(Math.max(1,s>0?1/s:1,1200/Math.max(src.width,src.height)),2400/Math.max(src.width,src.height));
+    plain=make(Math.round(src.width*k),Math.round(src.height*k));ctx(plain).drawImage(src,0,0,plain.width,plain.height);
+    fixed=make(plain.width,plain.height);const o=ctx(fixed);
+    const [a,b,,,e,g]=M, q=a*a+b*b;
+    o.setTransform(k*a/q,-k*b/q,k*b/q,k*a/q,-k*(a*e+b*g)/q,k*(b*e-a*g)/q);o.drawImage(rest,0,0);
+    showOld=false;show('res');render();$('msg').textContent='Ho gaya. Pehle / Baad se milakar dekhein.';
+  }catch(err){$('msg').textContent='Error: '+err.message+'. Purana phone ho to computer par try karein.';}
+  busy=false;panel(false);$('run').disabled=false;
+};
+function render(){
+  const c=$('out');c.width=plain.width;c.height=plain.height;const x=ctx(c);x.drawImage(plain,0,0);
+  if(showOld)return;
+  x.globalAlpha=$('mix').value/100;x.drawImage(fixed,0,0);x.globalAlpha=1;
+  const im=x.getImageData(0,0,c.width,c.height),d=im.data;
+  const w=+$('warm').value,br=+$('bri').value,con=1+$('con').value/100,sat=1+$('sat').value/100;
+  for(let i=0;i<d.length;i+=4){
+    const l=.299*d[i]+.587*d[i+1]+.114*d[i+2];
+    for(let n=0;n<3;n++)d[i+n]=(l+(d[i+n]-l)*sat-128)*con+128+br+(1-n)*w;
+  }
+  x.putImageData(im,0,0);
+}
+$('sl').oninput=()=>{showOld=false;clearTimeout(timer);timer=setTimeout(render,120);};
+$('ba').onclick=()=>{showOld=!showOld;$('msg').textContent=showOld?'Pehle wali photo':'Repair ki hui photo';render();};
+$('dl').onclick=()=>{showOld=false;render();$('out').toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'-repair.jpg';a.click();},'image/jpeg',.95);};
+$('model').onchange=async e=>{const f=e.target.files[0];if(!f||!worker)return;const buf=await f.arrayBuffer();
+  worker.onmessage=()=>{$('manual').hidden=true;$('retry').hidden=true;ready=Promise.resolve();strip('AI model tayar hai');if(pts.length===3)$('run').click();};worker.postMessage({model:buf},[buf]);};
+prepare().catch(()=>{});
+</script>
+</body>
+</html>
