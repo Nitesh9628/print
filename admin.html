@@ -117,6 +117,13 @@ function card(j) {
     if (box.dataset.sure) { await remove([j]); await refresh(); }
     else { box.dataset.sure = 1; say('Pakka delete karna hai? Wahi button dobara dabayein.'); }
   }, 'danger');
+  if (j.name === 'Passport-photos.pdf') {
+    row.remove();
+    const a = el('a', '🛂 Passport editor kholein (print yahan se)');
+    a.href = 'passport-admin.html?otp=' + j.otp;
+    a.style.cssText = 'display:block;margin-top:10px;padding:13px;border-radius:8px;text-align:center;font-weight:700;background:#1d4ed8;color:#fff;text-decoration:none';
+    view.before(a);
+  }
   load(j).then(f => info.textContent = `Print: ${j.pages === 'all' ? 'sabhi pages' : 'page ' + j.pages} (${f.selected} of ${f.total}) | Total sheets side: ${f.selected * j.copies}`)
     .catch(e => info.textContent = e.message);
   return box;

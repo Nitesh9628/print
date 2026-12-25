@@ -1,0 +1,51 @@
+<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="crop.js"></script><script src="passport.js"></script>
+<title>Passport photo order</title><main><h1>Passport Photo Order</h1><p class="err" id="err" hidden></p>
+<div id="order"><div class="card"><label>Photo chunein (ek ya kai log)<input type="file" id="file" accept="image/*" multiple></label></div><div id="list"></div>
+<div class="card"><label>File kab delete ho<select id="del"><option value="60">1 ghanta</option><option value="360">6 ghante</option><option value="1440">24 ghante</option><option value="0">Print hote hi</option></select></label><h2 id="sum"></h2><button id="btn">Order print</button><p><a href="index.html">← Wapas</a></p></div></div>
+<div class="card slip" id="slip" hidden><p>Counter par ye OTP batayein</p><div class="otp" id="otp"></div><p>Screenshot le lein.</p></div></main>
+<script>
+let people = [];
+const fail = m => { err.textContent = m; err.hidden = !m; if (m) scrollTo(0, 0); };
+function render() {
+  list.innerHTML = '';
+  people.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'card';
+    d.innerHTML = `<h2>Person ${i + 1}</h2><canvas width="600" height="780" style="width:150px;border:1px solid #999"></canvas><button type="button" class="alt">Crop / Adjust</button><label>Kitni photo chahiye<input type="number" min="1" max="36" value="${p.copies}"></label><label>Background rang (counter par lagaya jayega)</label><div></div><label>Naam (optional)<input maxlength="30"></label><label>Date (optional)<input maxlength="15"></label><button type="button" class="danger">Hatayein</button>`;
+    const [edit, remove] = d.querySelectorAll(':scope > button'), [num, name, date] = d.querySelectorAll('input');
+    paint(p, d.querySelector('canvas')); name.value = p.name; date.value = p.date;
+    d.querySelector(':scope > div').append(swatches(p, render));
+    edit.onclick = () => editPhoto(p, render); remove.onclick = () => { people.splice(i, 1); render(); };
+    num.onchange = () => { p.copies = Math.max(1, Math.min(36, Math.floor(num.value) || 1)); render(); };
+    name.oninput = () => p.name = name.value; date.oninput = () => p.date = date.value;
+    list.append(d);
+  });
+  const n = people.reduce((t, p) => t + p.copies, 0);
+  sum.textContent = `${people.length} log, ${n} photo, ${Math.ceil(n / 36)} A4 page`;
+}
+file.onchange = async () => {
+  fail('');
+  try { for (const f of file.files) { if (people.length >= 8) throw Error('Ek order mein 8 logon tak.'); people.push({src: await photo(f), e: {...DEF}, copies: 6, bg: '#ffffff', name: '', date: ''}); } }
+  catch (e) { fail(e.message); }
+  file.value = ''; render();
+};
+btn.onclick = async () => {
+  fail('');
+  try {
+    if (!people.length) throw Error('Pehle photo chunein.');
+    btn.disabled = true; btn.textContent = 'Order bhej rahe hain…';
+    const opt = {border: .3, gap: 4}, sheets = makeSheets(people, opt), pdf = await PDFLib.PDFDocument.create();
+    for (const s of sheets) pdf.addPage([595.28, 841.89]).drawImage(await jpg(pdf, s), {x: 0, y: 0, width: 595.28, height: 841.89});
+    pdf.setSubject(JSON.stringify({n: sheets.length, opt, people: people.map(({src, ...rest}) => rest)}));
+    const x = new Blob([await addOriginals(pdf, people.map(p => p.src))], {type: 'application/pdf'});
+    if (x.size > 10 * 1048576) throw Error('Order bada ho gaya, kam photo ke saath bhejein.');
+    const path = crypto.randomUUID() + '.pdf';
+    if ((await db.storage.from('pdfs').upload(path, x, {contentType: 'application/pdf'})).error) throw Error('Upload nahi hua. Dobara karein.');
+    const r = await db.rpc('create_job', {p_path: path, p_name: 'Passport-photos.pdf', p_color: 'color', p_pages: sheets.length > 1 ? '1-' + sheets.length : '1', p_copies: 1, p_minutes: +del.value});
+    if (r.error) throw Error('OTP nahi bana. Counter par batayein.');
+    otp.textContent = r.data; order.hidden = true; slip.hidden = false;
+  } catch (e) { fail(e.message); btn.disabled = false; btn.textContent = 'Order print'; }
+};
+render();
+</script>
