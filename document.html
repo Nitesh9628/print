@@ -1,0 +1,23 @@
+<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Document Photo Print</title><link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="crop.js"></script>
+<main><h1>Document Photo Print</h1><p class="err" id="err" hidden></p>
+<form id="f"><div class="card"><label>A4 par kaise aaye<select id="layout"><option value="full">Poora A4 page bharein</option><option value="fit">Asli shape rakhein</option></select></label>
+<label>Document ki photo<input type="file" id="input" accept="image/*"></label><div id="view"></div></div><div id="common"></div></form><p><a href="index.html">← Wapas</a></p></main>
+<script src="send.js"></script>
+<script>
+let crop, original;
+layout.onchange = () => { crop = null; view.innerHTML = ''; };
+input.onchange = async () => {
+  if (!input.files[0]) return;
+  try {
+    fail('');
+    const o = await photo(input.files[0]), c = await cropper(o, 'Document', layout.value === 'full' ? 'a4' : null);
+    input.value = '';
+    if (c) { original = o; crop = c; c.style.maxHeight = '220px'; view.replaceChildren(c); }
+  } catch (e) { fail(e.message); }
+};
+order(async () => {
+  if (!crop) throw Error('Document ki photo daalein.');
+  return {file: new Blob([await docPdf(crop, original, layout.value === 'full')], {type: 'application/pdf'}), name: `Document-${layout.value}.pdf`};
+});</script>

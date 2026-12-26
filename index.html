@@ -1,65 +1,9 @@
 <!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Print bhejein</title><link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="crop.js"></script>
-<main><h1 id="shop"></h1><p class="err" id="err" hidden></p>
-<a href="passport.html" style="display:block;margin-bottom:14px;padding:16px;border-radius:16px;text-align:center;font-weight:800;text-decoration:none;color:#fff;background:linear-gradient(90deg,#db2777,#7c3aed)">📸 Passport size photo order karein</a>
-<form id="f">
-<div class="card"><h2>Kya print karna hai?</h2><div class="tiles"><label><input type="radio" name="kind" value="pdf" checked><span>📄<br>PDF</span></label><label><input type="radio" name="kind" value="doc"><span>🖼️<br>Document photo</span></label><label><input type="radio" name="kind" value="id"><span>🪪<br>ID card</span></label></div>
-<label id="fl">PDF file (max 10 MB)<input type="file" id="file" accept="application/pdf"></label>
-<div id="cs" hidden><label>Card kaunsa hai<select id="card"><option value="85.6x54">Aadhaar card</option><option value="85.6x54">PAN card</option><option value="85.6x54">Voter ID card</option><option value="custom">Custom size</option></select></label><div class="row" id="cust" hidden><label>Chaudai (mm)<input type="number" id="cw" value="85.6" min="20" max="180" step="0.1"></label><label>Oonchai (mm)<input type="number" id="ch" value="54" min="20" max="120" step="0.1"></label></div></div>
-<label id="ds" hidden>A4 par kaise aaye<select id="layout"><option value="full">Poora A4 page bharein</option><option value="fit">Asli shape rakhein</option></select></label>
-<div id="s0" hidden><label><span id="t0"></span><input type="file" id="in0" accept="image/*"></label><div id="p0"></div></div>
-<div id="s1" hidden><label>Back side photo<input type="file" id="in1" accept="image/*"></label><div id="p1"></div></div></div>
-<div class="card"><h2>Print setting</h2><div class="tiles"><label><input type="radio" name="color" value="bw" checked><span>Black &amp; white</span></label><label><input type="radio" name="color" value="color"><span>Color</span></label></div>
-<label id="pl">Pages (khali chhodein to sabhi)<input id="pages" placeholder="jaise 1-3,5"></label>
-<label>Copies<input type="number" id="copies" value="1" min="1" max="50" required></label>
-<label>File kab delete ho<select id="del"><option value="0">Print hote hi</option><option value="15">15 minute</option><option value="60" selected>1 ghanta</option><option value="360">6 ghante</option><option value="1440">24 ghante</option></select></label>
-<button id="btn">Get print</button></div></form>
-<div class="card slip" id="slip" hidden><p>Counter par ye OTP batayein</p><div class="otp" id="otp"></div><p>Screenshot le lein.</p><button onclick="location.reload()">Doosri file bhejein</button></div></main>
-<script>
-shop.textContent = SHOP;
-let crops = [], originals = [];
-const kind = () => new FormData(f).get('kind');
-const mm = () => (card.value === 'custom' ? [+cw.value, +ch.value] : card.value.split('x').map(Number)).map((v, i) => Math.max(20, Math.min(i ? 120 : 180, v || 20)));
-const clearPhotos = () => { crops = []; originals = []; p0.innerHTML = p1.innerHTML = ''; };
-card.onchange = () => { cust.hidden = card.value !== 'custom'; clearPhotos(); };
-cw.onchange = ch.onchange = layout.onchange = clearPhotos;
-const fail = m => { err.textContent = m; err.hidden = !m; if (m) scrollTo(0, 0); };
-function setKind() {
-  const k = kind(); fl.hidden = pl.hidden = k !== 'pdf'; s0.hidden = k === 'pdf'; s1.hidden = cs.hidden = k !== 'id'; ds.hidden = k !== 'doc';
-  t0.textContent = k === 'id' ? 'Front side photo' : 'Document ki photo';
-}
-f.querySelectorAll('[name=kind]').forEach(r => r.onchange = () => { clearPhotos(); setKind(); });
-setKind();
-[in0, in1].forEach((input, i) => input.onchange = async () => {
-  if (!input.files[0]) return;
-  try {
-    fail('');
-    const o = await photo(input.files[0]), c = await cropper(o, kind() !== 'id' ? 'Document' : i ? 'Back side' : 'Front side', kind() === 'id' ? cardPx(mm()) : layout.value === 'full' ? 'a4' : null);
-    input.value = '';
-    if (!c) return;
-    originals[i] = o; crops[i] = c; c.style.maxHeight = '220px'; [p0, p1][i].replaceChildren(c);
-  } catch (e) { fail(e.message); }
-});
-f.onsubmit = async ev => {
-  ev.preventDefault(); fail('');
-  const k = kind();
-  let x = file.files[0], p = k === 'pdf' ? pages.value.replace(/\s/g, '') || 'all' : '1';
-  try {
-    if (k === 'id' && !(crops[0] && crops[1])) throw Error('Front aur back dono photo daalein.');
-    if (k === 'doc' && !crops[0]) throw Error('Document ki photo daalein.');
-    if (k === 'pdf' && !x) throw Error('PDF file chunein.');
-    btn.disabled = true; btn.textContent = 'Upload ho raha hai…';
-    if (k !== 'pdf') x = new Blob([k === 'id' ? await idPdf(crops, originals, mm()) : await docPdf(crops[0], originals[0], layout.value === 'full')], {type: 'application/pdf'});
-    if (x.size > 10 * 1048576) throw Error('File 10 MB se badi hai.');
-    if (await x.slice(0, 5).text() !== '%PDF-') throw Error('Sirf PDF file chalegi.');
-    if (p !== 'all' && !/^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(p)) throw Error('Pages aise likhein: 1-3,5');
-    const path = crypto.randomUUID() + '.pdf';
-    const up = await db.storage.from('pdfs').upload(path, x, {contentType: 'application/pdf'});
-    if (up.error) throw Error('Upload nahi hua. Internet check karke dobara karein.');
-    const r = await db.rpc('create_job', {p_path: path, p_name: k === 'id' ? `ID-card-${mm().join('x')}.pdf` : k === 'doc' ? `Document-${layout.value}.pdf` : x.name, p_color: new FormData(f).get('color'), p_pages: p, p_copies: +copies.value, p_minutes: +del.value});
-    if (r.error) throw Error('OTP nahi bana. Counter par batayein.');
-    otp.textContent = r.data; f.hidden = true; slip.hidden = false;
-  } catch (e) { fail(e.message); btn.disabled = false; btn.textContent = 'Get print'; }
-};
-</script>
+<main><h1 id="shop"></h1><h2>Kya print karna hai?</h2>
+<a href="pdf.html" style="display:block;margin-bottom:14px;padding:24px;border-radius:18px;text-align:center;font-weight:800;font-size:1.25rem;text-decoration:none;color:#fff;background:#1d4ed8">📄 PDF Print</a>
+<a href="document.html" style="display:block;margin-bottom:14px;padding:24px;border-radius:18px;text-align:center;font-weight:800;font-size:1.25rem;text-decoration:none;color:#fff;background:#0f766e">🖼️ Document Photo</a>
+<a href="id-card.html" style="display:block;margin-bottom:14px;padding:24px;border-radius:18px;text-align:center;font-weight:800;font-size:1.25rem;text-decoration:none;color:#fff;background:#7c3aed">🪪 ID Card</a>
+<a href="passport.html" style="display:block;margin-bottom:14px;padding:24px;border-radius:18px;text-align:center;font-weight:800;font-size:1.25rem;text-decoration:none;color:#fff;background:#db2777">📸 Passport Photo</a>
+</main>
+<script>shop.textContent = SHOP;</script>
