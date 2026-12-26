@@ -172,4 +172,4 @@ dl.onclick = async () => {
   for (const s of sheets) pdf.addPage([595.28, 841.89]).drawImage(await jpg(pdf, s), {x: 0, y: 0, width: 595.28, height: 841.89});
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await pdf.save()], {type: 'application/pdf'})); a.download = 'passport-photos.pdf'; a.click();
 };
-db.auth.getSession().then(r => { if (r.data.session) { app.hidden = false; render(); } else say('Please log in on the admin panel first.'); });
+db.auth.getSession().then(async r => { if (r.data.session) { await modelsReady(); app.hidden = false; render(); } else say('Please log in on the admin panel first.'); });
