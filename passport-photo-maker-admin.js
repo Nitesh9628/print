@@ -172,4 +172,26 @@ dl.onclick = async () => {
   for (const s of sheets) pdf.addPage([595.28, 841.89]).drawImage(await jpg(pdf, s), {x: 0, y: 0, width: 595.28, height: 841.89});
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await pdf.save()], {type: 'application/pdf'})); a.download = 'passport-photos.pdf'; a.click();
 };
-db.auth.getSession().then(async r => { if (r.data.session) { await modelsReady(); app.hidden = false; render(); } else say('Please log in on the admin panel first.'); });
+// passport-admin.html?otp=... : customer ka order isi editor mein khulta hai
+async function loadOrder() {
+  const code = new URLSearchParams(location.search).get('otp');
+  if (!code) return;
+  Ring.set('Opening customer order…');
+  try {
+    const r = await db.from('jobs').select().eq('otp', code).maybeSingle();
+    if (!r.data) throw Error('Order not found. It may have been deleted or expired.');
+    const f = await db.storage.from('pdfs').download(r.data.path);
+    if (f.error) throw Error('Could not open the order file.');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const bytes = new Uint8Array(await f.data.arrayBuffer()), info = JSON.parse((await PDFLib.PDFDocument.load(bytes.slice(), {updateMetadata: false})).getSubject());
+    const doc = await pdfjsLib.getDocument({data: bytes, isEvalSupported: false}).promise;
+    for (let i = 0; i < info.people.length; i++) {
+      const page = await doc.getPage(info.n + i + 1), v = page.getViewport({scale: 1}), c = canvasOf(v.width, v.height);
+      await page.render({canvasContext: c.getContext('2d'), viewport: v}).promise;
+      const q = info.people[i];
+      people.push({src: c, e: {...DEF, ...q.e}, copies: +q.copies || 0, bg: /^#[0-9a-f]{6}$/i.test(q.bg) ? q.bg : '', name: String(q.name || ''), date: String(q.date || '')});
+    }
+    border.value = info.opt.border; gap.value = info.opt.gap; cur = 0; render(); Ring.done();
+  } catch (e) { Ring.hide(); say(e.message); }
+}
+db.auth.getSession().then(async r => { if (r.data.session) { await modelsReady(); app.hidden = false; render(); await loadOrder(); } else say('Please log in on the admin panel first.'); });
