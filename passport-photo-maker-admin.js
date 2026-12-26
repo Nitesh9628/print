@@ -11,7 +11,7 @@ const preview = () => { sheets = makeSheets(people, {border: +border.value, gap:
 border.onchange = gap.onchange = preview;
 async function removeBg(p) {
   active = p; say('');
-  try { p.cut = await BG.run(p.src); if (!p.bg) p.bg = '#ffffff'; bst.textContent = 'Background hat gaya.'; render(); }
+  try { p.cut = await BG.run(p.src); p.cutOrig = null; p.sharp = 0; if (!p.bg) p.bg = '#ffffff'; bst.textContent = 'Background hat gaya.'; render(); }
   catch (e) { say(e.message); }
 }
 rem.onclick = () => removeBg(active);
@@ -24,12 +24,23 @@ function render() {
     const [edit, ai, down, back] = d.querySelectorAll('button'), [up, num, name, date] = d.querySelectorAll('input');
     paint(p, d.querySelector('canvas')); name.value = p.name; date.value = p.date;
     d.querySelector('.sw').append(swatches(p, render));
-    edit.onclick = () => editPhoto(p, render); ai.onclick = () => removeBg(p); back.onclick = () => { p.cut = null; p.src = p.orig || p.src; render(); };
+    edit.onclick = () => editPhoto(p, render); ai.onclick = () => removeBg(p); back.onclick = () => { p.cut = p.cutOrig = null; p.sharp = 0; p.src = p.orig || p.src; render(); };
     const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Is photo ko hatayein'; del.onclick = () => { people.splice(i, 1); render(); }; d.append(del);
     down.onclick = () => { const a = document.createElement('a'); a.href = p.src.toDataURL('image/jpeg', .95); a.download = `person-${i + 1}.jpg`; a.click(); };
-    up.onchange = async () => { try { p.cut = await photo(up.files[0]); render(); } catch (e) { say(e.message); } };
+    up.onchange = async () => { try { p.cut = await photo(up.files[0]); p.cutOrig = null; p.sharp = 0; render(); } catch (e) { say(e.message); } };
     num.onchange = () => { p.copies = Math.max(0, Math.min(36, Math.floor(num.value) || 0)); preview(); };
     name.onchange = () => { p.name = name.value; preview(); }; date.onchange = () => { p.date = date.value; preview(); };
+    // sirf kinare tez karta hai, chehra naya nahi banata
+    const blur = document.createElement('label'); blur.textContent = 'Dhundhlapan kam karein (sharp)';
+    const range = document.createElement('input'); range.type = 'range'; range.min = 0; range.max = 150; range.value = p.sharp || 0;
+    range.onchange = () => {
+      p.sharp = +range.value;
+      const sharpen = img => adjust(img, {mode: 'orig', color: '#000000', bright: 0, contrast: 0, sat: 0, high: 0, sharp: p.sharp});
+      p.orig = p.orig || p.src; p.src = sharpen(p.orig);
+      if (p.cut) { p.cutOrig = p.cutOrig || p.cut; p.cut = sharpen(p.cutOrig); }
+      render();
+    };
+    blur.append(range); d.querySelector('.row').before(blur);
     list.append(d);
   });
   preview();
