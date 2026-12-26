@@ -85,15 +85,38 @@ async function removeBg(p) {
 }
 rem.onclick = () => removeBg(active);
 modelFile.onchange = async () => BG.model(await modelFile.files[0].arrayBuffer());
+// repair.html ko poori screen par kholta hai aur result wapas leta hai
+function repair(p) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:50;background:#0f172a;display:flex;flex-direction:column';
+  box.innerHTML = '<div class="row" style="padding:0 8px 8px"><button class="danger">Band karein</button><button>✓ Passport mein lagayein</button></div><iframe src="repair.html" title="Face repair" style="flex:1;border:0;width:100%;background:#fff"></iframe>';
+  const [no, use] = box.querySelectorAll('button'), frame = box.querySelector('iframe');
+  frame.onload = () => p.src.toBlob(b => {
+    const w = frame.contentWindow, dt = new w.DataTransfer(), input = w.document.getElementById('file');
+    dt.items.add(new w.File([b], 'photo.jpg', {type: 'image/jpeg'}));
+    input.files = dt.files; input.dispatchEvent(new w.Event('change'));
+  }, 'image/jpeg', .95);
+  no.onclick = () => box.remove();
+  use.onclick = () => {
+    const w = frame.contentWindow;
+    if (w.document.getElementById('res').hidden) return alert('Pehle repair poora hone dein.');
+    w.eval('showOld = false; render()');
+    const c = w.document.getElementById('out'), copy = canvasOf(c.width, c.height);
+    copy.getContext('2d').drawImage(c, 0, 0);
+    p.orig = p.orig || p.src; p.src = copy; p.cut = null; box.remove(); render();
+  };
+  document.body.append(box);
+}
 function render() {
   list.innerHTML = '';
   people.forEach((p, i) => {
     const d = document.createElement('div'); d.className = 'card';
-    d.innerHTML = `<h2>Person ${i + 1}</h2><canvas width="600" height="780" style="width:160px;border:1px solid #999"></canvas><div class="row"><button class="alt">Crop / Correction</button><button>AI background hatayein</button></div><div class="row"><button class="alt">Original download</button><button class="alt">Original par wapas</button></div><label>Bahar se background hata kar photo yahan dalein<input type="file" accept="image/*"></label><label>Background rang</label><div class="sw"></div><label>Kitni photo<input type="number" min="0" max="36" value="${p.copies}"></label><label>Naam<input></label><label>Date<input></label>`;
-    const [edit, ai, down, back] = d.querySelectorAll('button'), [up, num, name, date] = d.querySelectorAll('input');
+    d.innerHTML = `<h2>Person ${i + 1}</h2><canvas width="600" height="780" style="width:160px;border:1px solid #999"></canvas><div class="row"><button class="alt">Crop / Correction</button><button>AI background hatayein</button></div><button class="alt fr">✨ Face repair (dhundhli photo saaf karein)</button><div class="row"><button class="alt">Original download</button><button class="alt">Original par wapas</button></div><label>Bahar se background hata kar photo yahan dalein<input type="file" accept="image/*"></label><label>Background rang</label><div class="sw"></div><label>Kitni photo<input type="number" min="0" max="36" value="${p.copies}"></label><label>Naam<input></label><label>Date<input></label>`;
+    const [edit, ai, fix, down, back] = d.querySelectorAll('button'), [up, num, name, date] = d.querySelectorAll('input');
     paint(p, d.querySelector('canvas')); name.value = p.name; date.value = p.date;
     d.querySelector('.sw').append(swatches(p, render));
-    edit.onclick = () => editPhoto(p, render); ai.onclick = () => removeBg(p); back.onclick = () => { p.cut = null; render(); };
+    edit.onclick = () => editPhoto(p, render); ai.onclick = () => removeBg(p); back.onclick = () => { p.cut = null; p.src = p.orig || p.src; render(); };
+    fix.onclick = () => repair(p);
     down.onclick = () => { const a = document.createElement('a'); a.href = p.src.toDataURL('image/jpeg', .95); a.download = `person-${i + 1}.jpg`; a.click(); };
     up.onchange = async () => { try { p.cut = await photo(up.files[0]); render(); } catch (e) { say(e.message); } };
     num.onchange = () => { p.copies = Math.max(0, Math.min(36, Math.floor(num.value) || 0)); preview(); };
