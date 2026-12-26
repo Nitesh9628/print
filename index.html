@@ -1,9 +1,11 @@
 <!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>प्रिंट भेजें</title><link rel="stylesheet" href="style.css?v=5">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
-<main><h1 id="shop"></h1><h2>आप क्या प्रिंट करना चाहते हैं?</h2>
+<main><h1 id="shop"></h1><div id="mine"></div><h2>आप क्या प्रिंट करना चाहते हैं?</h2>
 <a class="menu a1" href="pdf.html"><i>📄</i><span><b>PDF प्रिंट करें</b><small>एक या कई PDF फ़ाइलें</small></span><em>›</em></a>
 <a class="menu a2" href="document.html"><i>🖼️</i><span><b>दस्तावेज़ फोटो</b><small>फोटो खींचकर A4 पर प्रिंट</small></span><em>›</em></a>
 <a class="menu a3" href="id-card.html"><i>🪪</i><span><b>आईडी कार्ड</b><small>आधार, पैन, वोटर कार्ड</small></span><em>›</em></a>
 <a class="menu a4" href="passport.html"><i>📸</i><span><b>पासपोर्ट फोटो</b><small>पासपोर्ट साइज़ फोटो ऑर्डर</small></span><em>›</em></a>
 </main>
-<script>shop.textContent = SHOP;</script>
+<script src="myotp.js"></script>
+<script>showOtps(mine); addEventListener('pageshow', () => showOtps(mine));
+shop.textContent = SHOP;</script>
