@@ -1,4 +1,5 @@
 <!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="admin.css">
 <title>Print counter</title><link rel="stylesheet" href="style.css">
 <style>
 body.adm{background:#f1f5f9;min-height:100vh;color:#0f172a;border:0}
@@ -73,6 +74,24 @@ async function printJob(j) {
   await Promise.all([...sheet.children].map(im => im.decode()));
   say(''); window.print();
 }
+// poori screen wala PDF viewer
+async function openViewer(j) {
+  const f = await load(j), box = document.createElement('div'); box.className = 'vw';
+  box.innerHTML = '<header><b></b><button>−</button><button>+</button><button>🖨 Print</button><button>⬇ Download</button><button class="x">✕ Close</button></header><div class="pages"></div>';
+  box.querySelector('b').textContent = `OTP ${j.otp} | ${j.name}`;
+  const [minus, plus, pr, dl, x] = box.querySelectorAll('button'), pages = box.querySelector('.pages');
+  let zoom = 1;
+  const size = () => pages.querySelectorAll('canvas').forEach(c => c.style.width = Math.min(850, pages.clientWidth - 32) * zoom + 'px');
+  const key = e => { if (e.key === 'Escape') close(); };
+  const close = () => { removeEventListener('keydown', key); document.body.style.overflow = ''; box.remove(); };
+  minus.onclick = () => { zoom = Math.max(.5, zoom - .25); size(); };
+  plus.onclick = () => { zoom = Math.min(3, zoom + .25); size(); };
+  pr.onclick = () => printJob(j).catch(e => say(e.message));
+  dl.onclick = () => download(j).catch(e => say(e.message));
+  x.onclick = close; addEventListener('keydown', key);
+  document.body.style.overflow = 'hidden'; document.body.append(box);
+  await draw(f.bytes, 2, c => { pages.append(c); size(); });
+}
 async function download(j) {
   const out = await PDFLib.PDFDocument.create(), src = await PDFLib.PDFDocument.load((await load(j)).bytes);
   for (let k = 0; k < j.copies; k++) (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
@@ -91,10 +110,7 @@ function card(j) {
   };
   box.append(el('b', j.otp, 'big'), el('div', j.name),
     el('div', `${j.color === 'color' ? '🎨 COLOR' : '⚫ BLACK & WHITE'} | Copies: ${j.copies}`, 'tag'), due, info);
-  btn(box, 'File dekhein', async () => {
-    if (view.childElementCount) return view.replaceChildren();
-    await draw((await load(j)).bytes, 1, c => view.append(c));
-  }, 'alt');
+  btn(box, '👁 View (poori screen)', () => openViewer(j), 'alt');
   const isId = j.name.startsWith('ID-card'), full = j.name !== 'Document-fit.pdf';
   const size = (j.name.match(/([\d.]+)x([\d.]+)/) || [0, 85.6, 54]).slice(1).map(Number);
   if (isId || j.name.startsWith('Document')) {
@@ -123,8 +139,7 @@ function card(j) {
         made = await out.save();
       } else made = await pdfOf(items.map(it => docPage(it.crop, full, it.t, newPage(300))), []);
       files.set(j.otp, Promise.resolve({total: N, selected: N, bytes: made}));
-      view.replaceChildren();
-      await draw(made, 1, c => view.append(c));
+      await openViewer(j);
     };
     for (let i = 0; i < N; i++) {
       const no = N > 1 ? ` ${i + 1}` : '';
@@ -147,8 +162,8 @@ function card(j) {
     }
   }
   box.append(view, row);
-  btn(row, 'Print', () => printJob(j));
-  btn(row, 'Download', () => download(j));
+  btn(row, '🖨 Print', () => printJob(j));
+  btn(row, '⬇ Download', () => download(j));
   btn(box, j.after_print ? 'Print ho gaya (file delete)' : 'Delete', async () => {
     if (box.dataset.sure) { await remove([j]); await refresh(); }
     else { box.dataset.sure = 1; say('Pakka delete karna hai? Wahi button dobara dabayein.'); }
