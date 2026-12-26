@@ -1,30 +1,38 @@
-/* Passport Photo Maker (admin) ka design */
-body.mk{margin:0;border:0;background:#eef2ff;color:#0f172a}
-.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 18px;color:#fff;background:linear-gradient(120deg,#0f172a,#4c1d95 60%,#be185d)}
-.mk .top h1{margin:0;padding:0;background:none;box-shadow:none;font-size:1.3rem;border-radius:0}
-.top a{color:#fff;text-decoration:none;font-weight:700;padding:9px 16px;border-radius:99px;background:#ffffff26}
-.mk main{max-width:1200px;padding:16px}
-.pp{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-items:start}
-.pp section,.pp aside{min-width:0}
-.drop{display:block;text-align:center;padding:28px 14px;margin:0 0 16px;border:3px dashed #8b5cf6;border-radius:20px;background:#fff;cursor:pointer;transition:.2s}
-.drop:hover{background:#f5f3ff;transform:translateY(-2px)}.drop i{font-size:2.8rem;color:#7c3aed}.drop b{display:block;font-size:1.2rem}.drop span{display:block;color:#64748b;font-weight:400}
-.drop input{position:absolute;opacity:0;width:1px!important;height:1px}
-#list{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
-.mk .card{margin:0;border-radius:18px;box-shadow:0 8px 24px #31106018;animation:up .35s ease}
-@keyframes up{from{opacity:0;transform:translateY(14px)}}
-.mk .card h2{margin:0 0 12px;font-size:1.05rem;color:#4c1d95}
-#list canvas{display:block;margin:0 auto 8px;width:170px!important;border-radius:10px;box-shadow:0 6px 18px #0f172a33}
-.mk button{transition:transform .15s,filter .15s}.mk button:hover{filter:brightness(1.07);transform:translateY(-1px)}
-.mk .row button:not(.alt):not(.danger){background:linear-gradient(90deg,#7c3aed,#db2777)}
-.mk input[type=range]{width:100%;accent-color:#7c3aed}
-#bst{color:#475569}#bpr{width:100%}
-#prev canvas{width:100%;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:12px;box-shadow:0 8px 24px #0f172a26}
-@media(min-width:900px){.pp{grid-template-columns:minmax(0,1fr) 420px}.pp aside{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}}
+/* Passport Photo Maker: everything fits on one screen */
+body.mk{margin:0;border:0;min-height:0;background:#eef2ff;color:#0f172a}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:0 16px;min-height:54px;color:#fff;background:linear-gradient(120deg,#0f172a,#4c1d95 60%,#be185d)}
+.mk .top h1{margin:0;padding:0;background:none;box-shadow:none;border-radius:0;font-size:1.15rem}
+.top a{color:#fff;text-decoration:none;font-weight:700;padding:7px 14px;border-radius:99px;background:#ffffff26}
+.mk .top .err{margin:0;padding:5px 12px;font-size:.85rem;flex:1;text-align:center}
+.app{display:grid;gap:10px;padding:10px;grid-template-columns:minmax(0,1fr)}
+.panel{min-width:0;background:#fff;border-radius:16px;padding:12px;box-shadow:0 6px 18px #31106014;display:flex;flex-direction:column;gap:8px}
+.mk label{margin:0;font-size:.85rem}.mk input[type=range]{width:100%;accent-color:#7c3aed}
+.mk .panel input:not([type=range],[type=color],[type=file]){padding:7px 9px;border-radius:9px}
+.mk button{margin:0;min-height:40px;font-size:.9rem;transition:transform .15s,filter .15s}.mk button:hover{filter:brightness(1.07);transform:translateY(-1px)}
+.mk button.main{background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff}
+.add{display:block;text-align:center;padding:11px;border:2px dashed #8b5cf6;border-radius:12px;color:#6d28d9;font-weight:800;cursor:pointer}
+.add input{position:absolute;opacity:0;width:1px!important;height:1px}
+#thumbs{display:flex;gap:6px;overflow-x:auto}#thumbs canvas{height:58px;flex:none;border-radius:7px;cursor:pointer;border:3px solid transparent}#thumbs canvas.on{border-color:#7c3aed}
+#big{display:block;margin:auto;max-width:100%;max-height:380px;border-radius:12px;box-shadow:0 8px 22px #0f172a33}
+#empty{margin:auto;color:#64748b}#empty:not([hidden])~#big{display:none}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fields{display:grid;grid-template-columns:80px 1fr 1fr;gap:8px}.fields.two{grid-template-columns:1fr 1fr}
+#swatch{display:flex;flex-wrap:wrap;gap:10px;padding:3px}
+.mk #swatch button,.mk #swatch input{width:36px;height:36px;min-height:0;padding:0;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #cbd5e1,0 4px 10px #0f172a30;cursor:pointer}
+.mk #swatch button.on{box-shadow:0 0 0 3px #7c3aed;transform:scale(1.12)}
+#swatch button.none{background:repeating-conic-gradient(#cbd5e1 0 25%,#fff 0 50%) 0 0/12px 12px!important}
+.mk #swatch input[type=color]{background:conic-gradient(red,#ff0,lime,cyan,blue,magenta,red)}
+#swatch input::-webkit-color-swatch-wrapper{opacity:0}
+.file input{display:block;width:100%;font-size:.8rem;padding:6px!important}
+#total{color:#64748b;text-align:center}
+#prev{flex:1;min-height:0;overflow:auto;text-align:center}#prev canvas{max-width:100%;max-height:100%;border:1px solid #cbd5e1;box-shadow:0 8px 22px #0f172a26}
+@media(min-width:980px){.app{grid-template-columns:minmax(240px,1fr) 360px minmax(280px,1.15fr);height:calc(100vh - 54px);box-sizing:border-box}
+.panel{min-height:0;overflow:auto}#work[hidden]{display:block;visibility:hidden}
+#big{flex:1;min-height:0;height:0;max-height:none;width:auto;aspect-ratio:600/780}}
 #sheet{display:none}
 @media print{body.mk{background:#fff}
-main,.top{display:none}
+.app,.top,#manual{display:none}
 #sheet{display:block}
 #sheet img{display:block;width:100%;height:99vh;object-fit:contain;break-after:page}
 #sheet img:last-child{break-after:auto}
-@page{size:A4;margin:0}
-}
+@page{size:A4;margin:0}}

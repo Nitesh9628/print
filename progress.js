@@ -13,7 +13,7 @@ const Ring = (() => {
       box = document.createElement('div'); box.className = 'rg'; box.innerHTML = '<div><div class="c"><b></b></div><span></span><small></small></div>'; document.body.append(box); shown = 0;
     }
     box.querySelector('span').textContent = label;
-    box.querySelector('small').textContent = part === undefined ? 'andazan progress' : 'download';
+    box.querySelector('small').textContent = part === undefined ? (document.documentElement.lang === 'en' ? 'estimated progress' : 'estimated progress') : 'download';
     clearInterval(timer);
     if (part === undefined) timer = setInterval(() => { shown += (95 - shown) * .025; paint(); }, 250);
     else shown = part * 100;
