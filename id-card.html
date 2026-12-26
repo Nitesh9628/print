@@ -6,7 +6,7 @@
 <div class="row" id="cust" hidden><label>Chaudai (mm)<input type="number" id="cw" value="85.6" min="20" max="180" step="0.1"></label><label>Oonchai (mm)<input type="number" id="ch" value="54" min="20" max="120" step="0.1"></label></div>
 <label>Front side photo<input type="file" id="in0" accept="image/*"></label><div id="p0"></div>
 <label>Back side photo<input type="file" id="in1" accept="image/*"></label><div id="p1"></div></div><div id="common"></div></form><p><a href="index.html">← Wapas</a></p></main>
-<script src="send.js"></script>
+<script src="send.js?v=2"></script>
 <script>
 let crops = [], originals = [];
 const mm = () => (card.value === 'custom' ? [+cw.value, +ch.value] : card.value.split('x').map(Number)).map((v, i) => Math.max(20, Math.min(i ? 120 : 180, v || 20)));
