@@ -100,9 +100,9 @@ function card(j) {
     const pg = [];
     await draw(new Uint8Array(await d.data.arrayBuffer()), 1, c => pg.push(c));
     if (pg.length < (isId ? 3 : 2)) throw Error('Original photo nahi mili.');
-    const a = await cropper(pg[1], isId ? 'Front side' : 'Document', isId ? cardPx(size) : full ? 'a4' : null); if (!a) return;
+    const a = await cropper(pg[1], isId ? 'Front side' : 'Document', isId ? cardPx(size) : full ? 'a4' : null, true); if (!a) return;
     let made;
-    if (isId) { const z = await cropper(pg[2], 'Back side', cardPx(size)); if (!z) return; made = await idPdf([a, z], [pg[1], pg[2]], size); }
+    if (isId) { const z = await cropper(pg[2], 'Back side', cardPx(size), true); if (!z) return; made = await idPdf([a, z], [pg[1], pg[2]], size); }
     else made = await docPdf(a, pg[1], full);
     const all = await PDFLib.PDFDocument.load(made), one = await PDFLib.PDFDocument.create();
     one.addPage((await one.copyPages(all, [0]))[0]);
