@@ -63,7 +63,7 @@ function loadCv() {
     document.head.append(s);
   });
 }
-async function findCard(src) {
+async function findCard(src, card) {
   const {m: cv} = await loadCv(), k = 600 / Math.max(src.width, src.height), small = canvasOf(src.width * k, src.height * k);
   small.getContext('2d').drawImage(src, 0, 0, small.width, small.height);
   const img = cv.imread(small), gray = new cv.Mat(), edge = new cv.Mat(), list = new cv.MatVector(), tree = new cv.Mat(), box = cv.Mat.ones(3, 3, cv.CV_8U);
@@ -82,7 +82,7 @@ async function findCard(src) {
         const r = cv.minAreaRect(hull), long = Math.max(r.size.width, r.size.height), short = Math.min(r.size.width, r.size.height);
         const pts = poly.rows === 4 ? [0, 1, 2, 3].map(j => ({x: poly.data32S[2 * j], y: poly.data32S[2 * j + 1]})) : cv.RotatedRect.points(r);
         // card ka size 85.6 x 54 (1.58) aur chaukor shape ko zyada number
-        const s = area * (area / (long * short)) ** 3 * Math.max(0, 1 - Math.abs(long / short - 1.586));
+        const s = area * (area / (long * short)) ** 3 * (card ? Math.max(0, 1 - Math.abs(long / short - 1.586)) : 1);
         if (s > score) { score = s; best = pts.map(p => ({x: Math.max(0, Math.min(src.width, p.x / k)), y: Math.max(0, Math.min(src.height, p.y / k))})); }
       }
       c.delete(); hull.delete(); poly.delete();
@@ -109,7 +109,7 @@ async function findCard(src) {
   const sum = best.map(p => p.x + p.y), first = sum.indexOf(Math.min(...sum));
   best = best.map((_, i) => best[(first + i) % 4]);
   const len = (i, j) => Math.hypot(best[i].x - best[j].x, best[i].y - best[j].y);
-  if (len(0, 3) > len(0, 1) * 1.15) best.push(best.shift()); // khada card
+  if (card && len(0, 3) > len(0, 1) * 1.15) best.push(best.shift()); // khada card
   // thoda bahar, taaki card ka kinara na kate
   return best.map(p => ({x: Math.max(0, Math.min(src.width, cx + (p.x - cx) * 1.03)), y: Math.max(0, Math.min(src.height, cy + (p.y - cy) * 1.05))}));
 }
@@ -172,13 +172,13 @@ function cropper(source, title, size, admin) {
       auto.textContent = 'Dhoondh raha…'; auto.disabled = ok.disabled = true;
       const at0 = src;
       try {
-        const found = await findCard(src);
+        const found = await findCard(src, Array.isArray(size));
         if (at0 === src && found) { pts = found; normal = false; mode.textContent = '✂️ Custom'; auto.textContent = '✓ Auto crop'; auto.className = ''; draw(); }
         else auto.textContent = 'Kone khud lagayein';
       } catch (e) { auto.textContent = 'Auto fail, khud lagayein'; }
       auto.disabled = ok.disabled = false;
     };
-    auto.hidden = !Array.isArray(size); auto.onclick = autoCrop;
+    auto.onclick = autoCrop;
     mode.onclick = () => {
       normal = !normal; mode.textContent = normal ? 'Normal crop' : 'Perspective'; auto.className = 'alt';
       if (normal) { const xs = pts.map(p => p.x), ys = pts.map(p => p.y), [a, c] = [Math.min(...xs), Math.max(...xs)], [b, d] = [Math.min(...ys), Math.max(...ys)]; pts = [{x: a, y: b}, {x: c, y: b}, {x: c, y: d}, {x: a, y: d}]; }
@@ -197,18 +197,45 @@ function cropper(source, title, size, admin) {
   });
 }
 const jpg = (pdf, c) => pdf.embedJpg(c.toDataURL('image/jpeg', .9));
-async function addOriginals(pdf, list) { for (const o of list) pdf.addPage([o.width, o.height]).drawImage(await jpg(pdf, o), {x: 0, y: 0, width: o.width, height: o.height}); return pdf.save(); }
-// page 1 print hota hai, baaki pages original photo hain (admin edit ke liye)
 const cardPx = mm => mm.map(v => Math.round(v * 300 / 25.4));
-async function idPdf(crops, originals, mm) {
-  const pdf = await PDFLib.PDFDocument.create(), a4 = pdf.addPage([595.28, 841.89]), [w, h] = mm.map(v => v * 72 / 25.4);
-  for (let i = 0; i < 2; i++) a4.drawImage(await jpg(pdf, crops[i]), {x: (595.28 - w) / 2, y: 841.89 - 70 - h - i * (h + 30), width: w, height: h});
-  return addOriginals(pdf, originals);
+async function addOriginals(pdf, list) { for (const o of list) pdf.addPage([o.width, o.height]).drawImage(await jpg(pdf, o), {x: 0, y: 0, width: o.width, height: o.height}); return pdf.save(); }
+async function pdfOf(printPages, extra) {
+  const pdf = await PDFLib.PDFDocument.create();
+  for (const c of printPages) pdf.addPage([595.28, 841.89]).drawImage(await jpg(pdf, c), {x: 0, y: 0, width: 595.28, height: 841.89});
+  for (const o of extra) pdf.addPage([o.width, o.height]).drawImage(await jpg(pdf, o), {x: 0, y: 0, width: o.width, height: o.height});
+  return pdf.save();
 }
-async function docPdf(crop, original, full) {
-  if (full && crop.width > crop.height) { const r = canvasOf(crop.height, crop.width), x = r.getContext('2d'); x.translate(r.width, 0); x.rotate(Math.PI / 2); x.drawImage(crop, 0, 0); crop = r; }
-  const pdf = await PDFLib.PDFDocument.create(), a4 = pdf.addPage([595.28, 841.89]);
-  const k = Math.min(555 / crop.width, 802 / crop.height), w = full ? 579 : crop.width * k, h = full ? 826 : crop.height * k;
-  a4.drawImage(await jpg(pdf, crop), {x: (595.28 - w) / 2, y: (841.89 - h) / 2, width: w, height: h});
-  return addOriginals(pdf, [original]);
+const newPage = dpi => { const c = canvasOf(8.2677 * dpi, 11.6929 * dpi), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return c; };
+// har card ek A4 page: front upar, back neeche (asli size)
+function idPdf(items, mm, dpi = 200) {
+  const [w, h] = mm.map(v => v / 25.4 * dpi);
+  const pages = items.map(it => { const c = newPage(dpi); it.crops.forEach((img, i) => c.getContext('2d').drawImage(img, (c.width - w) / 2, dpi * .98 + i * (h + dpi * .42), w, h)); return c; });
+  return pdfOf(pages, items.flatMap(it => it.originals));
+}
+// document A4 par; t = {s: size, r: ghumav, x, y}
+function docPage(img, full, t = {s: 1, r: 0, x: 0, y: 0}, out = newPage(200)) {
+  if (full && img.width > img.height) { const c = canvasOf(img.height, img.width), x = c.getContext('2d'); x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(img, 0, 0); img = c; }
+  const g = out.getContext('2d'), W = out.width, H = out.height, mw = W * .973, mh = H * .981, k = Math.min(mw / img.width, mh / img.height);
+  const w = full ? mw : img.width * k, h = full ? mh : img.height * k, s = t.s * (t.r % 2 ? Math.min(mw / h, mh / w) : 1);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.save();
+  g.translate(W / 2 + t.x / 100 * W, H / 2 + t.y / 100 * H); g.rotate(t.r * Math.PI / 2); g.drawImage(img, -w * s / 2, -h * s / 2, w * s, h * s); g.restore();
+  return out;
+}
+function docPdf(items, full, dpi = 200) {
+  return pdfOf(items.map(it => docPage(it.crop, full, it.t, newPage(dpi))), items.flatMap(it => [it.crop, it.original]));
+}
+// admin: A4 par chhota, bada, ghumana. Cancel par null
+function placeOnA4(img, full, old) {
+  return new Promise(done => {
+    const t = {s: 1, r: 0, x: 0, y: 0, ...old}, box = document.createElement('div'); box.className = 'ed';
+    const sl = (k, label, a, b, v) => `<label>${label}<input type="range" data-k="${k}" min="${a}" max="${b}" value="${v}"></label>`;
+    box.innerHTML = '<b>A4 par size set karein</b><div class="stage"><canvas style="height:100%;width:100%;object-fit:contain"></canvas></div>' + sl('s', 'Chhota / Bada', 10, 130, t.s * 100) + sl('x', 'Daayein / Baayein', -40, 40, t.x) + sl('y', 'Upar / Neeche', -40, 40, t.y) + '<div class="row"><button class="danger">Cancel</button><button class="alt">Ghumayein</button><button>✓ Ho gaya</button></div>';
+    const cv = box.querySelector('canvas'), page = newPage(100), [no, rot, ok] = box.querySelectorAll('button');
+    cv.width = page.width; cv.height = page.height;
+    const show = () => cv.getContext('2d').drawImage(docPage(img, full, t, page), 0, 0);
+    box.querySelectorAll('input').forEach(i => i.oninput = () => { t[i.dataset.k] = i.dataset.k === 's' ? i.value / 100 : +i.value; show(); });
+    rot.onclick = () => { t.r = (t.r + 1) % 4; show(); };
+    no.onclick = () => { box.remove(); done(null); }; ok.onclick = () => { box.remove(); done(t); };
+    document.body.append(box); show();
+  });
 }

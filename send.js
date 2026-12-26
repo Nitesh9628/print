@@ -13,13 +13,22 @@ let pdfPages = null, amount = 0, turn = 0;
 // PDF page par chune hue pages ginta hai; document aur ID card hamesha 1 page
 async function countPages() {
   const input = document.getElementById('file');
-  if (!input) return 1;
-  const x = input.files[0];
-  if (!x) return 0;
-  if (!pdfPages || pdfPages.x !== x) {
+  if (!input) return window.pageCount ? pageCount() : 1;
+  const list = input.files;
+  if (!list.length) return 0;
+  if (!pdfPages || pdfPages.list !== list) {
     await lib('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', () => window.PDFLib);
-    try { pdfPages = {x, n: (await PDFLib.PDFDocument.load(await x.arrayBuffer(), {ignoreEncryption: true})).getPageCount()}; }
-    catch (e) { throw Error('Is PDF ke pages nahi gin paaye. Doosri file chunein ya counter par batayein.'); }
+    try {
+      let file = list[0], n = 0;
+      const all = list.length > 1 ? await PDFLib.PDFDocument.create() : null;
+      for (const x of list) {
+        const src = await PDFLib.PDFDocument.load(await x.arrayBuffer(), {ignoreEncryption: !all});
+        n += src.getPageCount();
+        if (all) (await all.copyPages(src, src.getPageIndices())).forEach(pg => all.addPage(pg));
+      }
+      if (all) file = new Blob([await all.save()], {type: 'application/pdf'});
+      pdfPages = {list, n, file, name: list.length > 1 ? `${list.length}-PDF-files.pdf` : list[0].name};
+    } catch (e) { throw Error('PDF nahi khuli. Password wali file ko alag se bhejein.'); }
   }
   const p = document.getElementById('pages').value.replace(/\s/g, ''), n = pdfPages.n;
   if (!p) return n;

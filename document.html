@@ -1,23 +1,34 @@
 <!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Document Photo Print</title><link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="crop.js?v=3"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="crop.js?v=4"></script>
 <main><h1>Document Photo Print</h1><p class="err" id="err" hidden></p>
 <form id="f"><div class="card"><label>A4 par kaise aaye<select id="layout"><option value="full">Poora A4 page bharein</option><option value="fit">Asli shape rakhein</option></select></label>
-<label>Document ki photo<input type="file" id="input" accept="image/*"></label><div id="view"></div></div><div id="common"></div></form><p><a href="index.html">← Wapas</a></p></main>
-<script src="send.js?v=3"></script>
-<script>
-let crop, original;
-layout.onchange = () => { crop = null; view.innerHTML = ''; };
+<label>Document photo (ek ya zyada)<input type="file" id="input" accept="image/*" multiple></label><div id="list"></div></div><div id="common"></div></form><p><a href="index.html">← Wapas</a></p></main>
+<script src="send.js?v=4"></script>
+<script>const items = [];
+function pageCount() { return items.length; }
+function render() {
+  list.replaceChildren(...items.map((it, i) => {
+    const d = document.createElement('div'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'danger'; b.textContent = `${i + 1} hatayein`; b.onclick = () => { items.splice(i, 1); render(); };
+    for (const c of it.crops || [it.crop]) { c.style.cssText = 'max-height:160px;margin:4px'; d.append(c); }
+    d.append(b); return d;
+  }));
+  refreshBill();
+}
+layout.onchange = () => { items.length = 0; render(); };
 input.onchange = async () => {
-  if (!input.files[0]) return;
   try {
     fail('');
-    const o = await photo(input.files[0]), c = await cropper(o, 'Document', layout.value === 'full' ? 'a4' : null);
-    input.value = '';
-    if (c) { original = o; crop = c; c.style.maxHeight = '220px'; view.replaceChildren(c); }
+    for (const file of [...input.files]) {
+      if (items.length >= 6) throw Error('Ek order mein 6 document tak.');
+      const o = await photo(file), c = await cropper(o, `Document ${items.length + 1}`, layout.value === 'full' ? 'a4' : null);
+      if (c) { items.push({crop: c, original: o}); render(); }
+    }
   } catch (e) { fail(e.message); }
+  input.value = '';
 };
 order(async () => {
-  if (!crop) throw Error('Document ki photo daalein.');
-  return {file: new Blob([await docPdf(crop, original, layout.value === 'full')], {type: 'application/pdf'}), name: `Document-${layout.value}.pdf`};
+  if (!items.length) throw Error('Document ki photo daalein.');
+  return {file: new Blob([await docPdf(items, layout.value === 'full')], {type: 'application/pdf'}), name: `Documents-${layout.value}.pdf`, pages: items.length > 1 ? '1-' + items.length : '1'};
 });</script>
