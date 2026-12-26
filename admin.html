@@ -81,7 +81,7 @@ async function download(j) {
   a.download = `print-${j.otp}.pdf`; document.body.append(a); a.click(); a.remove();
 }
 function card(j) {
-  const [fileName, method, utr] = String(j.name).split('|');
+  const [fileName, method, payer] = String(j.name).split('|');
   j.name = fileName;
   const passport = fileName === 'Passport-photos.pdf', due = el('h2', passport ? '💵 Payment: offline (counter par)' : 'Bill gin rahe hain…');
   const box = el('div', '', 'card job'), info = el('p', 'Pages gin rahe hain…'), view = el('div', '', 'view'), row = el('div', '', 'row');
@@ -129,7 +129,7 @@ function card(j) {
   }
   if (!passport) load(j).then(f => {
     const bill = f.selected * j.copies * (j.color === 'color' ? 10 : 5);
-    due.textContent = method === 'ONLINE' ? `📱 ONLINE ₹${bill} | UTR: ${utr || 'nahi diya'} (PhonePe mein check karein)` : `💵 CASH lena hai: ₹${bill}`;
+    due.textContent = method === 'ONLINE' ? `📱 ONLINE ₹${bill} | Payment kiya: ${payer || 'naam nahi diya'} (PhonePe mein check karein)` : `💵 CASH lena hai: ₹${bill}`;
   }).catch(() => due.textContent = 'Bill nahi bana');
   load(j).then(f => info.textContent = `Print: ${j.pages === 'all' ? 'sabhi pages' : 'page ' + j.pages} (${f.selected} of ${f.total}) | Total sheets side: ${f.selected * j.copies}`)
     .catch(e => info.textContent = e.message);
