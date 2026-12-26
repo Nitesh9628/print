@@ -2,7 +2,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="crop.js?v=4"></script><script src="passport.js"></script>
 <script src="hindi.js"></script>
-<title>Passport photo order</title><script src="myotp.js"></script>
+<title>Passport photo order</title><script src="myotp.js?v=2"></script>
 <main><a class="back" href="index.html">← वापस</a><h1>Passport Photo Order</h1><p class="err" id="err" hidden></p>
 <div id="order"><div class="card"><label>Photo chunein (ek ya kai log)<input type="file" id="file" accept="image/*" multiple></label></div><div id="list"></div>
 <div class="card"><label>File kab delete ho<select id="del"><option value="60">1 ghanta</option><option value="360">6 ghante</option><option value="1440">24 ghante</option><option value="0">Print hote hi</option></select></label><h2 id="sum"></h2><p><b>💵 Passport photo ka payment sirf counter par (offline) hoga.</b></p><button id="btn">Order print</button></div></div>
@@ -46,7 +46,7 @@ btn.onclick = async () => {
     if ((await db.storage.from('pdfs').upload(path, x, {contentType: 'application/pdf'})).error) throw Error('Upload nahi hua. Dobara karein.');
     const r = await db.rpc('create_job', {p_path: path, p_name: 'Passport-photos.pdf', p_color: 'color', p_pages: sheets.length > 1 ? '1-' + sheets.length : '1', p_copies: 1, p_minutes: +del.value});
     if (r.error) throw Error('OTP nahi bana. Counter par batayein.');
-    saveOtp(r.data, +del.value); otp.textContent = r.data; order.hidden = true; slip.hidden = false;
+    window.saveOtp?.(r.data, +del.value); otp.textContent = r.data; order.hidden = true; slip.hidden = false;
   } catch (e) { fail(e.message); btn.disabled = false; btn.textContent = 'Order print'; }
 };
 render();

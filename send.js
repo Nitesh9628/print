@@ -76,7 +76,7 @@ function order(build) {
       if ((await db.storage.from('pdfs').upload(path, file, {contentType: 'application/pdf'})).error) throw Error('Upload nahi hua. Internet check karke dobara karein.');
       const r = await db.rpc('create_job', {p_path: path, p_name: `${name.replace(/\|/g, ' ').slice(0, 80)}|${method}|${ref}`, p_color: new FormData(f).get('color'), p_pages: pages, p_copies: +copies.value, p_minutes: +del.value});
       if (r.error) throw Error('OTP nahi bana. Counter par batayein.');
-      saveOtp(r.data, +del.value);
+      window.saveOtp?.(r.data, +del.value);
       f.innerHTML = '<div class="card slip"><p>Counter par ye OTP batayein</p><div class="otp"></div><h2 class="due"></h2><p>Screenshot le lein.</p></div>';
       f.querySelector('.due').textContent = method === 'CASH' ? `₹${total} counter par cash dein` : `₹${total} online. Counter par payment dikhayein.`;
       f.querySelector('.otp').textContent = r.data;
