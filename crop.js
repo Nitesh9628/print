@@ -67,21 +67,42 @@ async function findCard(src) {
   const {m: cv} = await loadCv(), k = 600 / Math.max(src.width, src.height), small = canvasOf(src.width * k, src.height * k);
   small.getContext('2d').drawImage(src, 0, 0, small.width, small.height);
   const img = cv.imread(small), gray = new cv.Mat(), edge = new cv.Mat(), list = new cv.MatVector(), tree = new cv.Mat(), box = cv.Mat.ones(3, 3, cv.CV_8U);
+  const W = small.width, H = small.height, rgb = new cv.Mat(), hsv = new cv.Mat(), ch = new cv.MatVector(), big = cv.Mat.ones(9, 9, cv.CV_8U);
   cv.cvtColor(img, gray, cv.COLOR_RGBA2GRAY); cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0);
-  let best = null, size = small.width * small.height * .1;
-  for (const [lo, hi] of [[50, 150], [15, 60]]) {
-    if (best) break;
-    cv.Canny(gray, edge, lo, hi); cv.dilate(edge, edge, box);
+  cv.cvtColor(img, rgb, cv.COLOR_RGBA2RGB); cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV); cv.split(hsv, ch);
+  let best = null, score = 0;
+  const scan = () => {
     cv.findContours(edge, list, tree, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
     for (let i = 0; i < list.size(); i++) {
       const c = list.get(i), hull = new cv.Mat(), poly = new cv.Mat();
-      cv.convexHull(c, hull); cv.approxPolyDP(hull, poly, .02 * cv.arcLength(hull, true), true);
-      const area = cv.contourArea(poly);
-      if (poly.rows === 4 && area > size && area < small.width * small.height * .97) { size = area; best = [0, 1, 2, 3].map(j => ({x: poly.data32S[2 * j] / k, y: poly.data32S[2 * j + 1] / k})); }
+      cv.convexHull(c, hull);
+      const area = cv.contourArea(hull);
+      if (area > W * H * .15 && area < W * H * .95) {
+        cv.approxPolyDP(hull, poly, .02 * cv.arcLength(hull, true), true);
+        const r = cv.minAreaRect(hull), long = Math.max(r.size.width, r.size.height), short = Math.min(r.size.width, r.size.height);
+        const pts = poly.rows === 4 ? [0, 1, 2, 3].map(j => ({x: poly.data32S[2 * j], y: poly.data32S[2 * j + 1]})) : cv.RotatedRect.points(r);
+        // card ka size 85.6 x 54 (1.58) aur chaukor shape ko zyada number
+        const s = area * (area / (long * short)) ** 3 * Math.max(0, 1 - Math.abs(long / short - 1.586));
+        if (s > score) { score = s; best = pts.map(p => ({x: Math.max(0, Math.min(src.width, p.x / k)), y: Math.max(0, Math.min(src.height, p.y / k))})); }
+      }
       c.delete(); hull.delete(); poly.delete();
     }
+  };
+  if (cv.grabCut) { // pehle card ko background se alag karne ki koshish
+    const mask = new cv.Mat(), bg = new cv.Mat(), fg = new cv.Mat();
+    cv.grabCut(rgb, mask, new cv.Rect(W * .04 | 0, H * .04 | 0, W * .92 | 0, H * .92 | 0), bg, fg, 4, cv.GC_INIT_WITH_RECT);
+    mask.copyTo(edge);
+    for (let i = 0; i < edge.data.length; i++) edge.data[i] = edge.data[i] & 1 ? 255 : 0;
+    cv.morphologyEx(edge, edge, cv.MORPH_CLOSE, big); cv.morphologyEx(edge, edge, cv.MORPH_OPEN, big); scan();
+    [mask, bg, fg].forEach(x => x.delete());
   }
-  [img, gray, edge, list, tree, box].forEach(x => x.delete());
+  if (score < W * H * .2) for (const [lo, hi] of [[50, 150], [20, 70]]) { cv.Canny(gray, edge, lo, hi); cv.dilate(edge, edge, box); scan(); }
+  const sc = ch.get(1); // halka card, rangeen background
+  if (score < W * H * .2) for (const [mat, type] of [[sc, cv.THRESH_BINARY_INV], [gray, cv.THRESH_BINARY]]) {
+    cv.threshold(mat, edge, 0, 255, type + cv.THRESH_OTSU);
+    cv.morphologyEx(edge, edge, cv.MORPH_CLOSE, big); cv.morphologyEx(edge, edge, cv.MORPH_OPEN, big); scan();
+  }
+  [img, gray, edge, list, tree, box, rgb, hsv, ch, sc, big].forEach(x => x.delete());
   if (!best) return null;
   const cx = best.reduce((t, p) => t + p.x, 0) / 4, cy = best.reduce((t, p) => t + p.y, 0) / 4;
   best.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx)); // ghadi ki disha
@@ -89,19 +110,19 @@ async function findCard(src) {
   best = best.map((_, i) => best[(first + i) % 4]);
   const len = (i, j) => Math.hypot(best[i].x - best[j].x, best[i].y - best[j].y);
   if (len(0, 3) > len(0, 1) * 1.15) best.push(best.shift()); // khada card
-  return best;
+  // thoda bahar, taaki card ka kinara na kate
+  return best.map(p => ({x: Math.max(0, Math.min(src.width, cx + (p.x - cx) * 1.03)), y: Math.max(0, Math.min(src.height, cy + (p.y - cy) * 1.05))}));
 }
 // size: [w,h] pixel, 'a4', ya null (crop jaisa). Cancel par null
 function cropper(source, title, size, admin) {
   return new Promise(done => {
     let src = source, shown, pts, normal = false, held = -1, off;
     const opt = {mode: 'orig', color: '#e11d48', bright: 0, contrast: 0, sat: 0, high: 0, sharp: 0};
-    const chips = [['Original', 'orig', 0, 0, 0], ['Auto', 'orig', 8, 18, 10], ['Saaf scan', 'orig', 22, 35, 0], ['Vivid', 'orig', 4, 20, 40], ['Black & white', 'bw', 5, 20, 0]];
-    const colors = [['Red', '#e11d48'], ['Blue', '#2563eb'], ['Sky blue', '#38bdf8'], ['Green', '#16a34a'], ['Yellow', '#eab308'], ['Baigni', '#9333ea']];
+    const chips = [['Original', 'orig', 0, 0, 0], ['Saaf', 'orig', 14, 22, 5], ['Roshan', 'orig', 28, 8, 0], ['Gehra rang', 'orig', 2, 20, 25], ['Black & white', 'bw', 8, 22, 0]];
     const box = document.createElement('div'); box.className = 'ed';
-    box.innerHTML = '<b></b><div class="stage"><canvas></canvas></div><div class="adj" hidden><div class="chips" id="modes"></div><div class="chips" id="colors"></div><label>Custom rang <input type="color" value="#e11d48"></label><label>Brightness<input type="range" min="-60" max="60" value="0"></label><label>Contrast<input type="range" min="-60" max="60" value="0"></label><label>Saturation<input type="range" min="-60" max="60" value="0"></label><label>Highlight<input type="range" min="-60" max="60" value="0"></label>' + (admin ? '<label>Repair: dhundhlapan kam karein<input type="range" min="0" max="100" value="0"></label>' : '') + '</div><div class="row"><button type="button" class="alt" id="auto">Auto crop</button><button type="button" class="alt">✂️ Custom</button><button type="button" class="alt">Ghumayein</button><button type="button" class="alt">🎨 Rang</button></div><div class="row"><button type="button" class="danger">Cancel</button><button type="button">✓ Ho gaya</button></div>';
+    box.innerHTML = '<b></b><div class="stage"><canvas></canvas></div><div class="chips" id="modes"></div><div class="adj" hidden><label>Brightness<input type="range" min="-60" max="60" value="0"></label><label>Contrast<input type="range" min="-60" max="60" value="0"></label><label>Saturation<input type="range" min="-60" max="60" value="0"></label><label>Highlight<input type="range" min="-60" max="60" value="0"></label></div><div class="row"><button type="button" class="alt" id="auto">Auto crop</button><button type="button" class="alt">✂️ Custom</button><button type="button" class="alt">Ghumayein</button><button type="button" class="alt">🎚 Adjust</button></div><div class="row"><button type="button" class="danger">Cancel</button><button type="button">✓ Ho gaya</button></div>';
     box.querySelector('b').textContent = title + ': kono ko kheench kar set karein';
-    const cv = box.querySelector('.stage canvas'), g = cv.getContext('2d'), [color, bright, contrast, sat, high, sharp] = box.querySelectorAll('input');
+    const cv = box.querySelector('.stage canvas'), g = cv.getContext('2d'), [bright, contrast, sat, high] = box.querySelectorAll('input');
     const [auto, mode, rot, rang, no, ok] = box.querySelectorAll('.row button');
     const stage = box.querySelector('.stage'), adj = box.querySelector('.adj');
     const fit = () => { // canvas ko hamesha screen ke andar rakhta hai
@@ -111,7 +132,7 @@ function cropper(source, title, size, admin) {
     const close = v => { removeEventListener('resize', onSize); document.body.style.overflow = ''; box.remove(); done(v); };
     const onSize = () => { fit(); draw(); };
     addEventListener('resize', onSize);
-    rang.onclick = () => { adj.hidden = !adj.hidden; onSize(); };
+    rang.hidden = !admin; rang.onclick = () => { adj.hidden = !adj.hidden; onSize(); };
     const draw = () => {
       const px = cv.width / (cv.getBoundingClientRect().width || 300);
       g.drawImage(shown, 0, 0); g.strokeStyle = '#facc15'; g.lineWidth = 3 * px;
@@ -146,9 +167,7 @@ function cropper(source, title, size, admin) {
       box.querySelector(where).append(b);
     };
     for (const [label, m, br, co, sa] of chips) chip('#modes', label, label === 'Original', () => { Object.assign(opt, {mode: m, bright: br, contrast: co, sat: sa}); bright.value = br; contrast.value = co; sat.value = sa; });
-    for (const [label, hex] of colors) chip('#colors', 'Sirf ' + label, false, () => { opt.mode = 'keep'; opt.color = color.value = hex; });
-    color.onchange = () => { opt.mode = 'keep'; opt.color = color.value; mark(); paint(); };
-    for (const [input, key] of [[bright, 'bright'], [contrast, 'contrast'], [sat, 'sat'], [high, 'high'], [sharp, 'sharp']]) if (input) input.onchange = () => { opt[key] = +input.value; paint(); };
+    for (const [input, key] of [[bright, 'bright'], [contrast, 'contrast'], [sat, 'sat'], [high, 'high']]) input.onchange = () => { opt[key] = +input.value; paint(); };
     const autoCrop = async () => {
       auto.textContent = 'Dhoondh raha…'; auto.disabled = ok.disabled = true;
       const at0 = src;
