@@ -16,6 +16,29 @@ async function removeBg(p) {
 }
 rem.onclick = () => removeBg(active);
 modelFile.onchange = async () => BG.model(await modelFile.files[0].arrayBuffer());
+// repair.html ko poori screen par kholta hai aur result wapas leta hai
+function repair(p) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:50;background:#0f172a;display:flex;flex-direction:column';
+  box.innerHTML = '<div class="row" style="padding:0 8px 8px"><button class="danger">Band karein</button><button>✓ Passport mein lagayein</button></div><iframe src="repair.html" title="Face clean" style="flex:1;border:0;width:100%;background:#fff"></iframe>';
+  const [no, use] = box.querySelectorAll('button'), frame = box.querySelector('iframe');
+  frame.onload = () => p.src.toBlob(b => {
+    const w = frame.contentWindow, dt = new w.DataTransfer(), input = w.document.getElementById('file');
+    dt.items.add(new w.File([b], 'photo.jpg', {type: 'image/jpeg'}));
+    input.files = dt.files; input.dispatchEvent(new w.Event('change'));
+  }, 'image/jpeg', .95);
+  no.onclick = () => box.remove();
+  use.onclick = () => {
+    const w = frame.contentWindow;
+    if (w.document.getElementById('res').hidden) return alert('Pehle clean poora hone dein.');
+    w.eval('showOld = false; render()');
+    const c = w.document.getElementById('out'), copy = canvasOf(c.width, c.height);
+    copy.getContext('2d').drawImage(c, 0, 0);
+    if (!confirm('Chehra customer ke asli chehre jaisa hi hai? Alag lage to Cancel dabayein.')) return;
+    p.orig0 = p.orig0 || p.orig || p.src; p.orig = p.src = copy; p.cut = p.cutOrig = null; p.sharp = 0; box.remove(); render();
+  };
+  document.body.append(box);
+}
 function render() {
   list.innerHTML = '';
   people.forEach((p, i) => {
@@ -24,7 +47,7 @@ function render() {
     const [edit, ai, down, back] = d.querySelectorAll('button'), [up, num, name, date] = d.querySelectorAll('input');
     paint(p, d.querySelector('canvas')); name.value = p.name; date.value = p.date;
     d.querySelector('.sw').append(swatches(p, render));
-    edit.onclick = () => editPhoto(p, render); ai.onclick = () => removeBg(p); back.onclick = () => { p.cut = p.cutOrig = null; p.sharp = 0; p.src = p.orig || p.src; render(); };
+    edit.onclick = () => editPhoto(p, render); ai.onclick = () => removeBg(p); back.onclick = () => { p.cut = p.cutOrig = null; p.sharp = 0; p.src = p.orig0 || p.orig || p.src; p.orig = p.orig0 = null; render(); };
     const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Is photo ko hatayein'; del.onclick = () => { people.splice(i, 1); render(); }; d.append(del);
     down.onclick = () => { const a = document.createElement('a'); a.href = p.src.toDataURL('image/jpeg', .95); a.download = `person-${i + 1}.jpg`; a.click(); };
     up.onchange = async () => { try { p.cut = await photo(up.files[0]); p.cutOrig = null; p.sharp = 0; render(); } catch (e) { say(e.message); } };
@@ -41,6 +64,20 @@ function render() {
       render();
     };
     blur.append(range); d.querySelector('.row').before(blur);
+    // ek click: roshni/contrast barabar aur halka sharp, chehre mein kuch naya nahi
+    const auto = document.createElement('button'); auto.textContent = '✨ Auto सुधार';
+    auto.onclick = () => {
+      const x = (p.orig || p.src).getContext('2d'), px = x.getImageData(0, 0, p.src.width, p.src.height).data, hist = new Array(256).fill(0);
+      for (let k = 0; k < px.length; k += 4) hist[Math.round(.3 * px[k] + .59 * px[k + 1] + .11 * px[k + 2])]++;
+      const at = part => { let sum = 0, v = 0; while (v < 255 && (sum += hist[v]) < part * px.length / 4) v++; return v; };
+      const lo = at(.01), hi = at(.99);
+      p.e.con = Math.round(Math.max(0, Math.min(30, (220 / Math.max(1, hi - lo) - 1) * 100)));
+      p.e.bri = Math.round(Math.max(-30, Math.min(30, 128 - (lo + hi) / 2)));
+      range.value = 40; range.onchange();
+    };
+    blur.after(auto);
+    const clean = document.createElement('button'); clean.className = 'alt'; clean.textContent = '✨ Face clean karein (AI)';
+    clean.onclick = () => repair(p); blur.before(clean);
     list.append(d);
   });
   preview();
