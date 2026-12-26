@@ -1,7 +1,18 @@
+// browser jo bhi tareeke se photo khol sake, usse kholta hai (iPhone HEIC bhi)
+async function decode(blob) {
+  try { return await createImageBitmap(blob, {imageOrientation: 'from-image'}); } catch (e) {}
+  const img = new Image(), url = URL.createObjectURL(blob);
+  try { img.src = url; await img.decode(); return img; } finally { URL.revokeObjectURL(url); }
+}
 async function photo(file) {
   let bm;
-  try { bm = await createImageBitmap(file, {imageOrientation: 'from-image'}); }
-  catch (e) { throw Error('Ye photo nahi khuli. JPG ya PNG chunein.'); }
+  try { bm = await decode(file); }
+  catch (e) {
+    try {
+      if (!window.heic2any) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js'; t.onload = ok; t.onerror = no; document.head.append(t); });
+      bm = await decode(await heic2any({blob: file, toType: 'image/jpeg', quality: .92}));
+    } catch (x) { throw Error(`Ye photo nahi khuli (${file.name}). File kharab ho sakti hai; JPG ya PNG chunein.`); }
+  }
   const k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = canvasOf(bm.width * k, bm.height * k);
   c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
   return c;

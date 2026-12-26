@@ -248,3 +248,13 @@ prepare().catch(()=>{});
 </script>
 </body>
 </html>
+
+<script src="progress.js"></script>
+<script>
+// percentage wali animation
+const oldStrip = strip, oldStep = step, oldPanel = panel;
+strip = (t, p) => { oldStrip(t, p); if (p !== undefined && p < 1) Ring.set('AI model download ho raha hai', p); else if (/tayar hai/.test(t)) Ring.done(); else if (/nahi hua/.test(t)) Ring.hide(); };
+step = (t, p) => { oldStep(t, p); Ring.set(t, p); };
+panel = on => { oldPanel(on); if (!on) { document.getElementById('res').hidden ? Ring.hide() : Ring.done(); } };
+if (!document.getElementById('mbar').hidden) Ring.set('AI model tayar ho raha hai', document.getElementById('mbar').value);
+</script>

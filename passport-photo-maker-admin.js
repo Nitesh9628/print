@@ -11,8 +11,15 @@ const preview = () => { sheets = makeSheets(people, {border: +border.value, gap:
 border.onchange = gap.onchange = preview;
 async function removeBg(p) {
   active = p; say('');
-  try { p.cut = await BG.run(p.src); p.cutOrig = null; p.sharp = 0; if (!p.bg) p.bg = '#ffffff'; bst.textContent = 'Background hat gaya.'; render(); }
-  catch (e) { say(e.message); }
+  Ring.set('Background hata rahe hain…');
+  let downloading = false;
+  const watch = setInterval(() => {
+    if (!bpr.hidden) { downloading = true; Ring.set('AI model download ho raha hai', bpr.value); }
+    else if (downloading) { downloading = false; Ring.set('Background hata rahe hain…'); }
+  }, 300);
+  try { p.cut = await BG.run(p.src); p.cutOrig = null; p.sharp = 0; if (!p.bg) p.bg = '#ffffff'; bst.textContent = 'Background hat gaya.'; render(); Ring.done(); }
+  catch (e) { Ring.hide(); say(e.message); }
+  finally { clearInterval(watch); }
 }
 rem.onclick = () => removeBg(active);
 modelFile.onchange = async () => BG.model(await modelFile.files[0].arrayBuffer());
@@ -43,12 +50,12 @@ function render() {
   list.innerHTML = '';
   people.forEach((p, i) => {
     const d = document.createElement('div'); d.className = 'card';
-    d.innerHTML = `<h2>Person ${i + 1}</h2><canvas width="600" height="780" style="width:160px;border:1px solid #999"></canvas><div class="row"><button class="alt">Crop / Correction</button><button>AI background hatayein</button></div><div class="row"><button class="alt">Original download</button><button class="alt">Original par wapas</button></div><label>Bahar se background hata kar photo yahan dalein<input type="file" accept="image/*"></label><label>Background rang</label><div class="sw"></div><label>Kitni photo<input type="number" min="0" max="36" value="${p.copies}"></label><label>Naam<input></label><label>Date<input></label>`;
+    d.innerHTML = `<h2><i class="fa-solid fa-user"></i> Person ${i + 1}</h2><canvas width="600" height="780" style="width:160px;border:1px solid #999"></canvas><div class="row"><button class="alt"><i class="fa-solid fa-crop-simple"></i> Crop / Correction</button><button><i class="fa-solid fa-wand-magic-sparkles"></i> AI background hatayein</button></div><div class="row"><button class="alt"><i class="fa-solid fa-download"></i> Original download</button><button class="alt"><i class="fa-solid fa-rotate-left"></i> Original par wapas</button></div><label>Bahar se background hata kar photo yahan dalein<input type="file" accept="image/*"></label><label>Background rang</label><div class="sw"></div><label>Kitni photo<input type="number" min="0" max="36" value="${p.copies}"></label><label>Naam<input></label><label>Date<input></label>`;
     const [edit, ai, down, back] = d.querySelectorAll('button'), [up, num, name, date] = d.querySelectorAll('input');
     paint(p, d.querySelector('canvas')); name.value = p.name; date.value = p.date;
     d.querySelector('.sw').append(swatches(p, render));
     edit.onclick = () => editPhoto(p, render); ai.onclick = () => removeBg(p); back.onclick = () => { p.cut = p.cutOrig = null; p.sharp = 0; p.src = p.orig0 || p.orig || p.src; p.orig = p.orig0 = null; render(); };
-    const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Is photo ko hatayein'; del.onclick = () => { people.splice(i, 1); render(); }; d.append(del);
+    const del = document.createElement('button'); del.className = 'danger'; del.innerHTML = '<i class="fa-solid fa-trash"></i> Is photo ko hatayein'; del.onclick = () => { people.splice(i, 1); render(); }; d.append(del);
     down.onclick = () => { const a = document.createElement('a'); a.href = p.src.toDataURL('image/jpeg', .95); a.download = `person-${i + 1}.jpg`; a.click(); };
     up.onchange = async () => { try { p.cut = await photo(up.files[0]); p.cutOrig = null; p.sharp = 0; render(); } catch (e) { say(e.message); } };
     num.onchange = () => { p.copies = Math.max(0, Math.min(36, Math.floor(num.value) || 0)); preview(); };
@@ -76,7 +83,7 @@ function render() {
       range.value = 40; range.onchange();
     };
     blur.after(auto);
-    const clean = document.createElement('button'); clean.className = 'alt'; clean.textContent = '✨ Face clean karein (AI)';
+    const clean = document.createElement('button'); clean.className = 'alt'; clean.innerHTML = '<i class="fa-solid fa-face-smile"></i> Face clean karein (AI)';
     clean.onclick = () => repair(p); blur.before(clean);
     list.append(d);
   });
